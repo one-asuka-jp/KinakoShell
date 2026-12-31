@@ -20,9 +20,11 @@ t.onData(data=>{
  host.postMessage({type:'input',data});
 });
 t.attachCustomKeyEventHandler(e=>{
- if(e.ctrlKey&&e.shiftKey&&['KeyC','KeyV'].includes(e.code)){
+ const copy=e.ctrlKey&&e.shiftKey&&e.code==='KeyC';
+ const paste=(e.ctrlKey&&e.code==='KeyV')||(!e.ctrlKey&&e.shiftKey&&e.code==='Insert');
+ if(!e.altKey&&!e.metaKey&&!e.isComposing&&(copy||paste)){
   e.preventDefault();
-  if(e.type==='keydown')host.postMessage(e.code==='KeyC'?{type:'copy',data:t.getSelection()}:{type:'paste'});
+  if(e.type==='keydown'&&!e.repeat)host.postMessage(copy?{type:'copy',data:t.getSelection()}:{type:'paste'});
   return false;
  }
  return true;

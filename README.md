@@ -1,6 +1,10 @@
-# KinakoShell 0.35 Beta
+# KinakoShell 0.35.1 Beta
 
 Windows 11 x64 向けのターミナルです。配信者がシェルを操作し、承認した閲覧者と画面やチャットを共有できます。初回は機密情報を含まない例で随時確認モードをお試しください。
+
+[Ubuntu 導入](RECEIVER-SETUP.md) ・ [AI 閲覧環境](AI-SETUP.md) ・ [AI への依頼文](AI-PROMPT.md) ・ [安全な運用](SECURITY.md)
+
+Windows 配布 ZIP の Ubuntu/KinakoReceiver.zip は Ubuntu に、Viewer/KinakoViewer.zip は閲覧用 VM に転送します。
 
 [操作説明書](GUIDE.md) ・ [配信中の早見表](QUICK.md)
 
@@ -62,7 +66,7 @@ v0.25 で内蔵の SSH 接続機能を廃止しました。必要な場合はシ
 
 コンソール内での接続・切断時も共有や記録は継続します。フルライブでは実行したコマンドや、端末に残った文字が公開され得ます。機密操作の前に共有を停止してください。随時確認で公開する場合は固定した下書きから不要な履歴を除去してください。
 
-Ctrl+Shift+C で選択範囲をコピー、Ctrl+Shift+V で貼り付け。Ctrl+C は端末に送信します。
+Ctrl+Shift+C で選択範囲をコピー、Ctrl+V、Ctrl+Shift+V、Shift+Insert で貼り付け。Ctrl+C は端末に送信します。
 
 WebView2 はローカルの web フォルダーを仮想ホスト terminal.invalid に割り当てます。プロファイルは %LOCALAPPDATA% 以下の KinakoShell に作成されます。
 

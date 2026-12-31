@@ -416,7 +416,12 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             }
         }
     }
-    public Task RunAsync() => app.RunAsync();
+    public Task RunAsync()
+    {
+        app.Lifetime.ApplicationStarted.Register(() =>
+            Console.WriteLine($"KinakoShell Receiver ready | Viewer 127.0.0.1:{ReadPort} | Publisher 127.0.0.1:{WritePort} | Ctrl+C to stop"));
+        return app.RunAsync();
+    }
     public async ValueTask DisposeAsync()
     {
         sweep.Dispose();

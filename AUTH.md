@@ -1,4 +1,4 @@
-# KinakoShell 0.35 閲覧者の承認
+# KinakoShell 0.35.1 閲覧者の承認
 
 ## 変更点
 

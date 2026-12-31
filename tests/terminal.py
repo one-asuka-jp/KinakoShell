@@ -41,6 +41,14 @@ with sync_playwright() as p:
         actual = page.evaluate("messages.filter(m=>m.type==='input').map(m=>m.data).join('')")
         assert actual == expected, (actual, expected)
 
+    for shortcut in ("Control+v", "Control+Shift+v", "Shift+Insert"):
+        page.keyboard.press(shortcut)
+        assert page.evaluate("messages.filter(m=>m.type==='paste').length") == 1
+        check_input("")
+        page.evaluate("reply('paste','外部から貼り付け')")
+        check_input("外部から貼り付け")
+        page.evaluate("window.messages=messages.filter(m=>!['input','paste'].includes(m.type))")
+
     # No click or explicit focus before typing.
     page.keyboard.type("echo first")
     page.keyboard.press("Enter")
