@@ -89,7 +89,13 @@ Ctrl+Shift+C で選択範囲をコピー、Ctrl+V、Ctrl+Shift+V、Shift+Insert 
 
 WebView2 はローカルの web フォルダーを仮想ホスト terminal.invalid に割り当てます。プロファイルは %LOCALAPPDATA% 以下の KinakoShell に作成されます。
 
-## 開発
+## 開発について
+
+**AIと協力するためのターミナルを、AIと協力して開発しました。**
+
+KinakoShell の企画、仕様策定、設計方針の決定、実機での動作確認、公開の判断は開発者が担当しました。ソースコードの生成・修正、テストの作成・実行、ドキュメントの作成には OpenAI の ChatGPT と Codex を活用しました。
+
+## ビルドと配布
 
 [Windows・Receiver・Viewer の配布 ZIP 作成と検査](PACKAGING.md)
 
