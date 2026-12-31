@@ -6,6 +6,15 @@ static void Check(string expected, string input, params string[] patterns)
     if (actual != expected) throw new Exception($"Mismatch: expected length {expected.Length}, actual {actual.Length}");
 }
 
+var demoDraft = MonitorText.Review("", "echo API_TOKEN=DEMO_SECRET_12345\nAPI_TOKEN=DEMO_SECRET_12345\ncustom", false,
+    (s,c,r) => LiveMask.Filter(s, ["custom"], clipped:c, report:r));
+if (demoDraft.Text != "echo API_TOKEN=[MASKED]\nAPI_TOKEN=[MASKED]\n[MASKED]" ||
+    demoDraft.Count != 3 || demoDraft.Original == null) throw new Exception("review mask");
+var edgeDraft = MonitorText.Review("", "API_TOKEN=" + new string('a', 24001), false,
+    (s,c,r) => LiveMask.Filter(s, [], clipped:c, report:r));
+if (edgeDraft.Text != "[MASKED]") throw new Exception("review boundary");
+Console.WriteLine("PASS review auto-mask and boundary");
+
 const string secret = "demo_token-123";
 Check("safe", "safe", secret);
 Check("a●b","aAb","A");

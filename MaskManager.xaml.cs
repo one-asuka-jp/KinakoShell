@@ -29,7 +29,7 @@ internal static class Masks
     static readonly MaskFile storeFile = new(FileName);
     public static void VerifyStore() => storeFile.Verify();
 
-    public static bool CheckExport(Window owner, System.Windows.Controls.TextBox editor, Action<string,int>? audit = null)
+    public static bool CheckExport(Window owner, System.Windows.Controls.TextBox editor, Action<string,int>? audit = null, bool review = false)
     {
         if (!Ready(owner)) return false;
         string text = editor.Text;
@@ -40,7 +40,7 @@ internal static class Masks
         }
         int spans = 0;
         var safe = Filter(text, report: n => spans = n);
-        if (safe == text) return true;
+        if (safe == text || (review && safe.Replace("\r\n", "\n") == text.Replace("\r\n", "\n"))) return true;
         audit?.Invoke("公開前の機密候補検出", spans);
         if (MessageBox.Show(owner, "機密情報の候補を検出したため公開を止めました。自動マスクを適用して再確認しますか？",
             "公開前検査", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)

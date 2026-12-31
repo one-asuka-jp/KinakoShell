@@ -1,4 +1,4 @@
-"""Package the framework-dependent 0.35.1 builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.35.2 builds. See PACKAGING.md."""
 import hashlib
 import sys
 from pathlib import Path
@@ -56,7 +56,7 @@ windows.update(viewer)
 out.mkdir(parents=True, exist_ok=False)
 windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)
 windows["Viewer/KinakoViewer.zip"] = package("KinakoViewer.zip", viewer)
-package("KinakoShell-0.35.1-beta-win-x64.zip", windows)
+package("KinakoShell-0.35.2-beta-win-x64.zip", windows)
 with (out / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as manifest:
     for path in sorted(out.glob("*.zip")):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=manifest)

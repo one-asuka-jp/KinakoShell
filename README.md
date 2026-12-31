@@ -1,4 +1,4 @@
-# KinakoShell 0.35.1 Beta
+# KinakoShell 0.35.2 Beta
 
 **人間が操作し、AI が見守る。** Windows 11 x64 向けのターミナルです。承認した相手に端末の出力を見せ、チャットで提案を受け取れます。提案をシェルに入力するか、実行するかは利用者が決めます。
 
@@ -9,7 +9,7 @@
 ## 初めて起動する
 
 1. [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) の Desktop Runtime と ASP.NET Core Runtime の両方を x64 版で用意し、WebView2 Runtime を確認します。
-2. Windows 用の `KinakoShell-0.35.1-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
+2. Windows 用の `KinakoShell-0.35.2-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
 3. 共有をオフにしたままシェルで `echo KinakoShell` を試します。ローカル利用に Ubuntu や Tailscale は不要です。
 
 ## 共有方法を選ぶ
@@ -29,13 +29,13 @@ Windows 版の `Ubuntu/KinakoReceiver.zip` は Ubuntu 用です。AI 専用 VM �
 
 ## 公開前に機密情報を隠す
 
-冒頭の端末には `API_TOKEN=DEMO_SECRET_12345` と表示されています。随時確認で下書きを固定し、値を選んで「選択と同じ文字列をマスク」を押すと、共有用の下書きでは入力行と実行結果の両方が `API_TOKEN=[MASKED]` に変わります。
+冒頭の端末には `API_TOKEN=DEMO_SECRET_12345` と表示されています。0.35.2 では随時確認の下書きにも初期パターンが自動適用され、共有用の下書きでは入力行と実行結果の両方が `API_TOKEN=[MASKED]` に変わります。
 
 ![ライブモニターでコマンドと実行結果の両方をマスクした公開前の下書き](docs/images/live-monitor.png)
 
 この時点ではまだ閲覧禁止です。ほかに隠したい情報がないかを確認し、「編集中内容を公開」を押します。
 
-### フルライブの自動マスク
+### 随時確認とフルライブの自動マスク
 
 「マスク管理」から「初期パターン」を開くと、`Authorization` や `API_TOKEN` などの対象を確認できます。管理画面を開くと閲覧禁止に切り替わり、閉じても配信は自動再開しません。[マスクの対象と制限](MASKS.md)
 

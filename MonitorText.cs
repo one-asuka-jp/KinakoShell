@@ -14,6 +14,16 @@ internal static class MonitorText
         return text[start..];
     }
 
+    // Filter before cropping so a token crossing the left edge is still recognized.
+    public static (string Text, string? Original, int Count) Review(string history, string raw, bool clipped,
+        Func<string, bool, Action<int>, string> filter)
+    {
+        int count = 0;
+        var safe = filter(history + raw, clipped, n => count = n);
+        var original = Draft(history, raw);
+        return safe == original ? (safe, null, 0) : (safe, original, count);
+    }
+
     // Presentation only. Never execute terminal commands or pass the annotated view to the editor.
     public static string Render(string text, bool marks)
     {

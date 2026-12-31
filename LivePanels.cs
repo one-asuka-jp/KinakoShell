@@ -48,6 +48,11 @@ internal sealed partial class LivePanels
     }
     readonly TextBlock stats = Label("");
     readonly Button toggle = new();
+    readonly Button restoreDraft = new() { Content = "原文に戻して編集", ToolTip = "自動マスク前の下書きを手元だけに表示します" };
+    string? originalDraft;
+    int draftCount;
+    string? nextOriginal;
+    int nextCount;
     readonly Button edit = new() { Content = "固定して編集" };
     readonly Button mask = new() { Content = "選択と同じ文字列をマスク" };
     readonly Button publish = new() { Content = "編集内容を公開" };
@@ -172,7 +177,7 @@ internal sealed partial class LivePanels
         header.Children.Add(logState);
         var tools = new WrapPanel();
         var undo = new Button { Content = "元に戻す", Command = System.Windows.Input.ApplicationCommands.Undo, CommandTarget = output };
-        foreach (var button in new[] { toggle, protect, edit, mask, undo, publish, hold, discard }) tools.Children.Add(button);
+        foreach (var button in new[] { toggle, protect, edit, restoreDraft, mask, undo, publish, hold, discard }) tools.Children.Add(button);
         var rules = new Button { Content = "マスク管理…" };
         rules.Click += (_,_) => Masks.Open(monitor);
         tools.Children.Add(rules);
@@ -217,6 +222,14 @@ internal sealed partial class LivePanels
             Masks.Preview("");
             DraftDiscarded?.Invoke();
         };
+        restoreDraft.Click += (_,_) =>
+        {
+            if (originalDraft is not { } original || pending || editing || !review || approved != null || finished) return;
+            BeginEdit();
+            output.SelectAll();
+            output.SelectedText = MonitorText.Render(original, false);
+            output.Select(0, 0);
+        };
         edit.Click += (_,_) => BeginEdit();
         mask.Click += (_,_) =>
         {
@@ -241,10 +254,10 @@ internal sealed partial class LivePanels
                 MessageBox.Show(monitor, "空欄を避け、24,000文字以内に編集してください。");
                 return;
             }
-            if (!Masks.CheckExport(monitor, output, MaskAudit)) return;
+            if (!Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
             if (MessageBox.Show(monitor, "閲覧禁止に戻すか配信を終了するまで表示中の全文を公開します。秘密情報と同じ値の再出現箇所をすべて確認しましたか？",
                 "随時確認", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || finished || Masks.Managing) return;
-            if (value != output.Text || !Masks.CheckExport(monitor, output, MaskAudit)) return;
+            if (value != output.Text || !Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
             history = approved = value;
             editing = false;
             output.IsUndoEnabled = false;
@@ -305,6 +318,7 @@ internal sealed partial class LivePanels
         if (finished || editing || !review || pending || approved != null) return;
         showMarks.IsChecked = false;
         editing = true;
+        originalDraft = nextOriginal = null;
         clear();
         output.IsReadOnly = false;
         output.UndoLimit = 30;
@@ -361,6 +375,8 @@ internal sealed partial class LivePanels
 
     void ResetView()
     {
+        originalDraft = nextOriginal = null;
+        draftCount = nextCount = 0;
         approved = previous = null;
         editing = false;
         pending = true;
@@ -383,7 +399,7 @@ internal sealed partial class LivePanels
             frozen ? (protection == "hold" ? "入力保護中 • 手動解除まで公開画面を固定" : "入力保護中 • Enter 後の改行まで公開画面を固定") :
             !review ? $"● フルライブ • 組み込みマスク＋登録 {Masks.Items.Count} 件" :
             approved != null ? "● 確定文のみ公開中 • 閲覧禁止に戻すまで維持" :
-            editing ? (showMarks.IsChecked == true ? "閲覧禁止 • 確認中（制御文字の表示をオフにすると編集に戻ります）" : "閲覧禁止 • 編集中（手動でマスクしてください）") : "閲覧禁止 • 手元のみ表示中";
+            editing ? (showMarks.IsChecked == true ? "閲覧禁止 • 確認中（制御文字の表示をオフにすると編集に戻ります）" : "閲覧禁止 • 編集中（公開前に全文を確認してください）") : "閲覧禁止 • 手元のみ表示中";
         indicate(pending ? "切替中" : frozen ? "入力保護中" : !review ? "フルライブ" : approved == null ? "閲覧禁止" : "確定文のみ");
         mode.Foreground = pending || frozen ? Brushes.Wheat : !review ? Brushes.LightPink :
             approved != null ? Brushes.LightSkyBlue : Brushes.Aquamarine;
@@ -391,6 +407,9 @@ internal sealed partial class LivePanels
         if (Masks.Managing && !pending && showMarks.IsChecked != true) mode.Text = "閲覧禁止 • マスク管理中   " +
             (editing ? "編集中" : "対象を選択してマスクできます");
         toggle.IsEnabled = !pending && !Masks.Managing;
+        restoreDraft.Visibility = review && !editing && approved == null && originalDraft != null
+            ? Visibility.Visible : Visibility.Collapsed;
+        restoreDraft.IsEnabled = !pending;
         edit.IsEnabled = review && !pending && !editing && approved == null;
         mask.IsEnabled = !pending && showMarks.IsChecked != true &&
             (editing || (Masks.Managing && output.SelectionLength > 0));
@@ -403,7 +422,16 @@ internal sealed partial class LivePanels
 
     public string Snapshot(string raw, bool clipped)
     {
-        if (review) return MonitorText.Draft(history, raw);
+        if (review)
+        {
+            nextOriginal = null;
+            nextCount = 0;
+            if (editing || approved != null) return "";
+            var draft = MonitorText.Review(history, raw, clipped, Masks.Filter);
+            nextOriginal = draft.Original;
+            nextCount = draft.Count;
+            return draft.Text;
+        }
         if (protection != "") return previous ?? "";
         int spans = 0;
         var safe = Masks.Filter(raw, clipped, n => spans = n);
@@ -454,12 +482,19 @@ internal sealed partial class LivePanels
         if (editing || approved != null)
         {
             update.Text = $"固定中 • 新しい出力は非公開    {output.Text.Length:N0} / 24,000";
+            if (editing) update.Text += $"    固定時の自動マスク {draftCount} 件";
             return;
         }
         if (Masks.Managing && showMarks.IsChecked != true && (output.SelectionLength > 0 || output.IsMouseCaptureWithin))
         {
             update.Text = "範囲選択中 • 選択解除で表示を更新します";
             return;
+        }
+        if (review)
+        {
+            originalDraft = nextOriginal;
+            draftCount = nextCount;
+            Refresh();
         }
         Display(value);
     }
@@ -489,6 +524,7 @@ internal sealed partial class LivePanels
     {
         if (finished) return;
         update.Text = $"最終更新 {DateTime.Now:HH:mm:ss}    {value.Length:N0} / 24,000";
+        if (review) update.Text += $"    自動マスク {draftCount} 件";
         if (previous == value) return;
         previous = value;
         var offset = CurrentView.VerticalOffset;
@@ -519,6 +555,7 @@ internal sealed partial class LivePanels
         Masks.Preview("");
         testWindow?.Close();
         output.IsUndoEnabled = false;
+        originalDraft = nextOriginal = null;
         sessionId = "";
         previous = null;
         approved = null;

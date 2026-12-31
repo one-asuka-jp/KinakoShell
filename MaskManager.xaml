@@ -2,7 +2,7 @@
  Title="マスク管理" Width="680" Height="740" MinWidth="510" MinHeight="650" Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}" FontSize="14" FontFamily="Yu Gothic UI" WindowStartupLocation="CenterOwner">
  <DockPanel Margin="18">
   <StackPanel DockPanel.Dock="Top">
-   <TextBlock FontSize="19" Text="フルライブの自動マスク" FontWeight="SemiBold"/>
+   <TextBlock FontSize="19" Text="随時確認・フルライブの自動マスク" FontWeight="SemiBold"/>
    <TextBlock Margin="0,4" TextWrapping="Wrap" Foreground="{StaticResource ShellWarning}" Text="管理中は閲覧禁止に切り替えます。閉じても配信は自動再開しません。"/>
    <DockPanel Margin="0,2,0,6">
     <Button DockPanel.Dock="Right" Name="UseSelection" Content="入力欄へ" IsEnabled="False" Click="CopySelection"/>
