@@ -1,0 +1,12 @@
+using KinakoShell;
+
+foreach (var (mode, tone) in new[] {
+    ("オフ","Idle"), ("準備中","Pending"), ("切替中","Pending"), ("停止中","Pending"),
+    ("閲覧禁止","Held"), ("入力保護中","Pending"), ("フルライブ","Live"), ("確定文のみ","Fixed"), ("停止未確認","Live") })
+{
+    var state = AccessDisplay.For(mode, 2);
+    if (state.Tone != tone || !state.Label.Contains(mode)) throw new Exception(mode);
+    bool active = mode is "閲覧禁止" or "入力保護中" or "フルライブ" or "確定文のみ";
+    if (state.Label.Contains("承認 2名") != active) throw new Exception("count " + mode);
+}
+Console.WriteLine("PASS access labels, tones, approval counts and unconfirmed stop");

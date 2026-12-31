@@ -1,0 +1,82 @@
+"""Static layout checks. WPF rendering must also be checked on Windows."""
+from pathlib import Path
+from xml.etree import ElementTree as ET
+root = Path(__file__).resolve().parents[1]
+key = "{http://schemas.microsoft.com/winfx/2006/xaml}Key"
+app = ET.parse(root / "App.xaml")
+resources = {node.get(key): node for node in app.iter() if node.get(key)}
+for tone in ("Idle", "Pending", "Held", "Fixed", "Live"):
+    color = resources["Access" + tone].get("Color")
+    rgb = [int(color[i:i+2], 16)/255 for i in (1, 3, 5)]
+    linear = [c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4 for c in rgb]
+    luminance = sum(c*w for c,w in zip(linear, (.2126,.7152,.0722)))
+    assert 1.05/(luminance+.05) >= 4.5, tone
+main = ET.parse(root / "MainWindow.xaml")
+nodes = {n.get("Name"): n for n in main.iter() if n.get("Name")}
+for name in ("ShellChoice",
+             "Local","SaveShell","Stop","ChatSlot","View","AccessLabel","LiveButton"):
+    assert name in nodes, name
+assert nodes["AccessBadge"].get("Click") == "OpenViewers"
+assert not {"Target","Port","KeyFile","KeyLabel","ClearKey","Connect","SshPanel"}.intersection(nodes)
+assert "ssh.exe" not in (root / "ConPtySession.cs").read_text().lower()
+assert nodes["Stop"].get("Click") == "EndShell"
+assert nodes["View"] is list(main.getroot()[0])[-1]
+for file in root.glob("*.xaml"):
+    code = "\n".join(p.read_text() for p in root.glob("*.cs") if "partial class "+file.stem in p.read_text())
+    for elem in ET.parse(file).iter():
+        for event in ("Click","KeyDown","Checked","Unchecked","SelectionChanged"):
+            if event in elem.attrib:
+                assert elem.get(event)+"(" in code, (file, event)
+print("PASS layout references, handlers, terminal fill and status contrast")
+
+palette = {n.get(key): n for n in ET.parse(root / "ControlColors.xaml").getroot()}
+def light(name):
+    node = palette[name]
+    rgb = node.get("Color")
+    if rgb:
+        return light(rgb.removeprefix("{StaticResource ").removesuffix("}"))
+    values = [int(node.text[i:i+2], 16)/255 for i in (1, 3, 5)]
+    return sum((v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4)*weight
+               for v,weight in zip(values, (.2126,.7152,.0722)))
+
+def contrast(a, b):
+    low, high = sorted((light(a), light(b)))
+    return (high+.05)/(low+.05)
+
+ratios = []
+assert contrast("PaletteRedColor", "ButtonForeground") >= 4.5
+for control in ["Button", "AccentButton", "TextControl", "ComboBox", "ToggleButton"]:
+    states = ["", "PointerOver", "Focused" if control in ("TextControl","ComboBox") else "Pressed"]
+    if control not in ("ToggleButton", "AccentButton"):
+        states.append("Disabled")
+    for state in states:
+        bg = control + "Background" + state
+        fg = control + "Foreground" + state
+        if fg not in palette:
+            fg = control + "Foreground"
+        ratios.append(contrast(bg, fg))
+        assert ratios[-1] >= 4.5, (bg,fg,ratios[-1])
+        if control not in ("AccentButton",):
+            assert contrast(bg, "InactiveLine" if state == "Disabled" else "Outline") >= 3, bg
+for bg in ["ToggleButtonBackgroundChecked", "ToggleButtonForegroundCheckedPointerOver", "ToggleButtonBackgroundCheckedPressed"]:
+    assert contrast(bg,"ToggleButtonForegroundChecked") >= 4.5
+print(f"PASS control color contrast, minimum {min(ratios):.2f}:1")
+
+tabs = ET.parse(root / "MaskManager.xaml").find(".//{*}TabControl")
+assert len(tabs.findall("{*}TabItem")) == 2
+def brush_light(name):
+    color = resources[name].get("Color")
+    rgb = [int(color[i:i+2],16)/255 for i in (1,3,5)]
+    return sum((v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4)*weight
+               for v,weight in zip(rgb,(.2126,.7152,.0722)))
+
+backgrounds = [tabs.find(".//{*}Border").get("Background")]
+backgrounds.extend(n.get("Value") for n in tabs.findall(".//{*}Setter[@Property='Background']"))
+assert len(backgrounds) == 3
+ratios = [(brush_light("ShellText")+.05)/(brush_light(bg.split()[1][:-1])+.05) for bg in backgrounds]
+assert min(ratios) >= 4.5
+print(f"PASS mask tabs (normal, hover, selected), minimum {min(ratios):.2f}:1")
+
+live = ET.parse(root / "LiveWindow.xaml")
+assert live.find(".//{*}CheckBox[@Name='ExcludePrevious']").get("IsChecked") == "True"
+print("PASS full live excludes previous screen by default")

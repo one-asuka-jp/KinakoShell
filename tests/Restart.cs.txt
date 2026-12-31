@@ -1,0 +1,34 @@
+using KinakoShell;
+using System.Net;
+using System.Net.Sockets;
+
+using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+http.BaseAddress = new Uri("http://127.0.0.1:18741/");
+string old = "invalid";
+for (int i = 0; i < 20; i++)
+{
+    await using var server = await LiveReceiver.OpenLocalAsync(default);
+    string id = Guid.NewGuid().ToString("N");
+    if (!server.Start(id) || !server.Update(id, "test")) throw new Exception("Start");
+    http.DefaultRequestHeaders.Authorization = new("Bearer", old);
+    if ((await http.GetAsync("tail")).StatusCode != HttpStatusCode.Unauthorized) throw new Exception("Old token");
+    http.DefaultRequestHeaders.Authorization = null;
+    using var challenge = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync("challenge"));
+    if (challenge.RootElement.GetProperty("session").GetString() != id) throw new Exception("Session mismatch");
+    server.Stop(id);
+    old = id;
+}
+Console.WriteLine("PASS 20 restarts");
+using var busy = new TcpListener(IPAddress.Loopback, 18741);
+busy.Start();
+try
+{
+    await using var blocked = await LiveReceiver.OpenLocalAsync(default);
+    throw new Exception("Unexpected bind");
+}
+catch (Exception ex) when (LiveReceiver.PortBusy(ex)) { Console.WriteLine("PASS persistent conflict"); }
+var retry = LiveReceiver.OpenLocalAsync(default);
+await Task.Delay(400);
+busy.Stop();
+await using var recovered = await retry;
+Console.WriteLine("PASS transient conflict");

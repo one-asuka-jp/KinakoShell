@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Version>0.35.0</Version>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>AnyCPU</Platforms>
+  </PropertyGroup>
+<ItemGroup><Compile Remove="receiver/**/*.cs"/><FrameworkReference Include="Microsoft.AspNetCore.App"/></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0"/>
+    <Content Include="WPF-UI-LICENSE.md" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="WPF-UI-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+<ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50"/><Content Include="web\**\*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>
+

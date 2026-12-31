@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Version>0.33.0</Version>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <Compile Include="../LiveReceiver.cs"/>
+    <Compile Include="../ViewerAuth.cs"/>
+    <Compile Remove="Program.cs" Condition="'$(DisplayTest)' == 'true'"/>
+    <Compile Include="../AccessDisplay.cs;../tests/Display.cs.txt" Condition="'$(DisplayTest)' == 'true'"/>
+    <Compile Remove="Program.cs" Condition="'$(ShellTest)' == 'true'"/>
+    <Compile Include="../ShellProfile.cs;../tests/Shells.cs.txt" Condition="'$(ShellTest)' == 'true'"/>
+    <Compile Remove="Program.cs" Condition="'$(MaskTest)' == 'true'"/>
+    <Compile Include="../MaskFile.cs;../SessionLog.cs;../MaskVault.cs;../MonitorText.cs;../LiveMask.cs;../tests/Masks.cs.txt" Condition="'$(MaskTest)' == 'true'"/>
+    <Compile Remove="Program.cs" Condition="'$(RestartTest)' == 'true'"/>
+    <Compile Include="../tests/Restart.cs.txt" Condition="'$(RestartTest)' == 'true'"/>
+  </ItemGroup>
+</Project>

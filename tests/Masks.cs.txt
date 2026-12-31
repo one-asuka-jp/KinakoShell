@@ -1,0 +1,166 @@
+using KinakoShell;
+
+static void Check(string expected, string input, params string[] patterns)
+{
+    string actual = LiveMask.Filter(input, patterns);
+    if (actual != expected) throw new Exception($"Mismatch: expected length {expected.Length}, actual {actual.Length}");
+}
+
+const string secret = "demo_token-123";
+Check("safe", "safe", secret);
+Check("a●b","aAb","A");
+Check("[MASKED] [MASKED]", secret+" "+secret,secret);
+Check("keep [MASKED]!", "keep abcde!", "abc","bcde");
+Check("[MASKED]", "ababa","aba");
+Check("[MASKED]", "秘密の文字列","秘密の文字列");
+Check("[MASKED]!", "demo_\x1b[31mtoken-123!", secret);
+Check("[MASKED]!", "demo_\r\ntoken-123!", secret);
+Check("[MASKED]", "aaa\r\nbbb", "aaa\r\nbbb");
+Check("demo_token-X", "demo_token-X",secret);
+Check("DEMO_TOKEN-123","DEMO_TOKEN-123",secret);
+for (int i = 1; i <= secret.Length; i++)
+{
+    Check("safe [MASKED]", "safe " + secret[..i], secret);
+    Check(i == secret.Length ? "safe [MASKED]\x1b[3" : "safe [MASKED]", "safe " + secret[..i] + "\x1b[3", secret);
+}
+for (int i = 0; i < secret.Length; i++)
+{
+    var visible = LiveMask.Filter("before"+secret+new string('!',24000-secret.Length+i), [secret]);
+    if (visible.Contains("123") || visible.Contains("demo") || visible.Length > 24000)
+        throw new Exception("window boundary");
+}
+Check(new string('!',24000),new string('!',48000),secret);
+Check(new string('!',24000),new string('!',48000));
+Check("[MASKED]", new string('x',24000), new string('x',24000));
+Console.WriteLine("PASS live mask overlaps, prefix withholding, control codes, literal matching and rolling window");
+
+var raw = "1\r\n2\n3\t4\u001b[31m赤\u001b[0m\u001b]0;title\a";
+if (MonitorText.Render(raw, false) != "1"+Environment.NewLine+"2"+Environment.NewLine+"3\t4赤")
+    throw new Exception("plain monitor");
+if (MonitorText.Render(raw,true) != "1␍␊"+Environment.NewLine+"2␊"+Environment.NewLine+"3⇥4␛[31m赤␛[0m␛]0;title␇")
+    throw new Exception("annotated monitor");
+if (MonitorText.Render("ABC\u001b[3",false)!="ABC") throw new Exception("partial escape");
+Console.WriteLine("PASS CRLF, LF, TAB, ANSI, OSC and partial escape display");
+
+Check("API_TOKEN=[MASKED]\nnext", "API_TOKEN=abc-Def\nnext");
+Check("Authorization:[MASKED]", "Authorization: Bearer hello");
+Check("PassWord =[MASKED]", "PassWord = hello");
+Check("API_\u001b[32mKEY=[MASKED]", "API_\u001b[32mKEY=abc");
+Check("\"password\":[MASKED]", "\"password\":\"secret\"");
+if (LiveMask.Filter("aMY_KEY=hello\nnormal", [], ["my_key="]) != "aMY_KEY=[MASKED]\nnormal") throw new Exception("custom");
+if (LiveMask.Filter(new string('a',48000), [], [], true) != "[MASKED]") throw new Exception("truncation");
+var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+var master = MaskVault.Derive("test-password-one",salt);
+var saved = MaskVault.Seal(master,salt,"dummy-value"u8.ToArray());
+if (!MaskVault.Open(master,saved).SequenceEqual("dummy-value"u8.ToArray())) throw new Exception("vault");
+try { MaskVault.Open(MaskVault.Derive("test-password-two",salt),saved); throw new Exception("wrong password accepted"); }
+catch (System.Security.Cryptography.CryptographicException) {}
+Console.WriteLine("PASS credential patterns, user prefixes, clipped lines and password vault");
+
+foreach (var preset in LiveMask.Defaults)
+{
+    Check(preset.Name+"=[MASKED]\nnext",preset.Name+"=sensitive\nnext");
+    var lower = preset.Name.ToLowerInvariant();
+    Check("\""+lower+"\":[MASKED]", "\""+lower+"\": \"sensitive\"");
+}
+Console.WriteLine($"PASS {LiveMask.Defaults.Length} presets for assignment and JSON");
+
+foreach (bool screen in new[] { false, true })
+{
+    var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".jsonl");
+    try
+    {
+        using (var log = new SessionLog(path, screen, s => LiveMask.Filter(s, new[] { secret })))
+        {
+            var activity = new LiveReceiver.Activity(0,0,null,1,[],0,
+                [new(1,DateTimeOffset.Now,"V001","private-name","private-key", "hello " + secret)]);
+            log.Observe(activity,null);
+            log.Observe(activity,"screen " + secret);
+            log.Observe(activity,"screen " + secret);
+        }
+        string[] rows = File.ReadAllLines(path);
+        if (rows.Any(s => s.Contains(secret) || s.Contains("private-")) ||
+            rows.Count(s => s.Contains("hello [MASKED]")) != 1 ||
+            rows.Count(s => s.Contains("screen [MASKED]")) != (screen ? 1 : 0))
+            throw new Exception("session log redaction or deduplication");
+        foreach (var row in rows) System.Text.Json.JsonDocument.Parse(row).Dispose();
+    }
+    finally { File.Delete(path); }
+}
+Console.WriteLine("PASS session log redaction, optional screen capture and deduplication");
+
+var root = Directory.CreateTempSubdirectory("kinako-session-");
+try
+{
+    var stamp = new DateTime(2026, 2, 3, 4, 5, 6);
+    foreach (bool extra in new[] { true, false })
+    {
+        string sample = "日本語 " + secret + "\r\nTOKEN=example\nlast " + secret;
+        using (var log = SessionLog.Start(root.FullName, stamp, false, extra, s => LiveMask.Filter(s, [secret]), events: true, raw: true))
+        {
+            log.Write("共有開始");
+            log.ConsoleOutput(sample[..8]);
+            log.ConsoleOutput(sample[8..]);
+            var activity = new LiveReceiver.Activity(0,0,null,1,[],0,[]);
+            log.Observe(activity, "published " + secret);
+            log.Observe(activity, "published " + secret);
+            log.Write("共有終了");
+        }
+        var dir = Path.Combine(root.FullName, extra ? "20260203_040506" : "20260203_040506_01");
+        if (File.ReadAllText(Path.Combine(dir,"console.txt")) != sample) throw new Exception("raw console");
+        var events = File.ReadAllLines(Path.Combine(dir,"session.jsonl"));
+        if (events.Length != (extra ? 6 : 5) || !events[1].Contains("端末出力")) throw new Exception("session");
+        var redacted = Path.Combine(dir,"console-masked.txt");
+        if (File.Exists(redacted) != extra || extra && File.ReadAllText(redacted) !=
+            "published [MASKED]" + Environment.NewLine) throw new Exception("masked console");
+    }
+}
+finally { root.Delete(true); }
+Console.WriteLine("PASS dated folders, same-second collision, raw output, deduplicated masked published frames");
+
+if (MonitorText.Draft("[MASKED]\r\nPS> ", "echo ok") != "[MASKED]\r\nPS> echo ok" ||
+    MonitorText.Draft(new string('a', 24000), "end").Length != 24000)
+    throw new Exception("draft history");
+Console.WriteLine("PASS masked history and prompt continuity");
+
+var modes = Directory.CreateTempSubdirectory("kinako-modes-");
+try
+{
+    var start = DateTime.Now;
+    var activity = new LiveReceiver.Activity(0,0,null,1,[],0,
+        [new(1,DateTimeOffset.Now,"V001","name","key", "chat " + secret)]);
+    foreach (var (events, masked, screen) in new[] {
+        (false,true,false), (true,false,false), (true,true,true), (true,false,true) })
+    {
+        var prior = Directory.GetDirectories(modes.FullName);
+        using (var log = SessionLog.Start(modes.FullName,start,screen,masked,
+            s => LiveMask.Filter(s,[secret]),events,raw:false))
+        {
+            log.ConsoleOutput("private " + secret);
+            log.Observe(activity,null);
+            log.Audit("公開前の機密候補検出", 2);
+            log.Observe(activity,"public " + secret);
+            log.Observe(activity,"public " + secret);
+        }
+        var dir = Directory.GetDirectories(modes.FullName).Except(prior).Single();
+        var files = Directory.GetFiles(dir);
+        if (files.Length != (events ? 1 : 0) + (masked ? 1 : 0)) throw new Exception("file count");
+        foreach (var file in files)
+        {
+            string text = File.ReadAllText(file);
+            if (text.Contains(secret) || text.Contains("private")) throw new Exception("raw leak");
+            if (Path.GetFileName(file) == "session.jsonl")
+            {
+                if (!events || !text.Contains("公開前の機密候補検出") || !text.Contains("chat [MASKED]") ||
+                    text.Contains("public") != screen) throw new Exception("events");
+            }
+            else if (!masked || Path.GetFileName(file) != "console-masked.txt" ||
+                     text != "public [MASKED]" + Environment.NewLine) throw new Exception("masked only");
+        }
+    }
+    int count = 0;
+    LiveMask.Filter("demo secret demo",["demo"],report:n=>count=n);
+    if (count != 2) throw new Exception("mask span count");
+}
+finally { modes.Delete(true); }
+Console.WriteLine("PASS isolated masked logs, event-only, combined modes and mask audit");

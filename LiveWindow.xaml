@@ -1,0 +1,60 @@
+<Window xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" x:Class="KinakoShell.LiveWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}" FontFamily="Yu Gothic UI" Title="ライブ共有の開始" Width="580" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" FontSize="14">
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+ <StackPanel Margin="20">
+  <RadioButton Name="LocalMode" IsChecked="True" Content="Windows 内蔵" Margin="0,4"/>
+  <RadioButton Name="RemoteMode" Content="Ubuntu 常駐" Margin="0,4"/>
+  <TextBlock Text="Receiver の Tailscale DNS 名（例 pc.example.ts.net）" Margin="0,12,0,4"/>
+  <DockPanel>
+   <Button DockPanel.Dock="Right" Name="Detect" Content="自端末を自動入力" Click="DetectHost" IsEnabled="{Binding IsChecked, ElementName=LocalMode}"/>
+   <ComboBox IsEditable="True" IsTextSearchEnabled="False" Name="HostBox" Padding="5" VerticalContentAlignment="Center"/>
+  </DockPanel>
+  <DockPanel>
+   <Button DockPanel.Dock="Right" Content="履歴から削除" Click="ForgetHost"/>
+   <CheckBox Name="Remember" IsChecked="True" VerticalAlignment="Center" Content="共有先の DNS 名を履歴に保存（各方式10件）"/>
+  </DockPanel>
+  <TextBlock Name="HistoryNote" Text="入力欄の ▼ から履歴を選択できます。" TextWrapping="Wrap"/>
+  <TextBlock Text="Ubuntu 書き込みキー（AI には渡さない）" Margin="0,12,0,4"/>
+  <PasswordBox Name="Secret" IsEnabled="{Binding IsChecked, ElementName=RemoteMode}" Padding="5"/>
+  <DockPanel Margin="0,12,0,0">
+   <TextBlock VerticalAlignment="Center" Text="配信上限（6～1440分）  "/>
+   <TextBox Name="MinutesBox" Text="10" Width="80" Padding="5" MaxLength="4"/>
+   <TextBlock VerticalAlignment="Center" Text="  終了5分前に延長を確認"/>
+  </DockPanel>
+  <CheckBox Name="Review" Content="随時確認（閲覧禁止で開始・編集後に公開）" IsChecked="True" Margin="0,14,0,0"/>
+  <StackPanel Margin="0,6,0,14">
+   <StackPanel.Style>
+    <Style TargetType="StackPanel">
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding IsChecked, ElementName=Review}" Value="True">
+       <Setter Property="Visibility" Value="Collapsed"/>
+      </DataTrigger>
+     </Style.Triggers>
+    </Style>
+   </StackPanel.Style>
+   <CheckBox Name="ExcludePrevious" Content="開始前の画面を配信しない" IsChecked="True"/>
+   <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource ShellWarning}"
+              Text="フルライブでは、開始後の出力を自動マスクして配信します。上のチェックを外すと、現在の端末画面も公開されます。未登録の秘密情報が含まれていないか確認してください。"/>
+  </StackPanel>
+  <TextBlock Text="ログの標準保存先（変更は次回も有効）"/>
+  <DockPanel Margin="0,4,0,8">
+   <Button DockPanel.Dock="Right" Content="初期値" Click="ResetRoot"/>
+   <Button DockPanel.Dock="Right" Content="変更…" Click="ChooseRoot"/>
+   <TextBox Name="LogRoot" IsReadOnly="True" VerticalContentAlignment="Center" Padding="5" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+  </DockPanel>
+  <CheckBox Name="LogMasked" Content="マスク済み公開画面を保存（console-masked.txt）"/>
+  <CheckBox Name="LogSession" Content="セッション記録を保存（操作・マスク検出・マスク済みチャット）"/>
+  <StackPanel IsEnabled="{Binding IsChecked, ElementName=LogSession}" Margin="18,4,0,0">
+   <CheckBox Name="LogScreen" Content="マスク済み公開画面もセッション記録に含める"/>
+   <CheckBox Name="LogRaw" Content="未加工の端末出力も保存（session.jsonl と console.txt）"
+             Foreground="{StaticResource ShellWarning}" Margin="0,4,0,0"/>
+  </StackPanel>
+  <TextBlock TextWrapping="Wrap" Margin="0,6,0,10" Foreground="{StaticResource ShellWarning}"
+             Text="保存は毎回オフです。マスク済みでも未登録の情報は残り得ます。未加工を選ぶと、非公開中や入力途中の出力も平文で残ります。"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button Content="キャンセル" IsCancel="True"/>
+   <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon ShareScreenStart20}" Content="共有開始" Click="Accept"/>
+  </StackPanel>
+ </StackPanel>
+ </ScrollViewer>
+</Window>

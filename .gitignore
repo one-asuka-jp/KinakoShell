@@ -1,0 +1,11 @@
+bin/
+obj/
+publish/
+__pycache__/
+*.pem
+viewer-keys.json
+
+log/
+session.jsonl
+console.txt
+console-masked.txt

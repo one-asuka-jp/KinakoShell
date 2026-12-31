@@ -1,0 +1,50 @@
+<Window xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" x:Class="KinakoShell.ShellManager"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="シェル管理" Width="760" Height="630" MinWidth="650" MinHeight="440"
+ WindowStartupLocation="CenterOwner" FontFamily="Yu Gothic UI" FontSize="14"
+ Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}">
+ <Window.Resources>
+  <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+   <Setter Property="Padding" Value="8,6"/>
+   <Setter Property="CaretBrush" Value="{StaticResource ShellText}"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="18">
+  <TextBlock DockPanel.Dock="Top" Text="手動登録シェル" FontSize="19" FontWeight="Bold" Margin="0,0,0,14"/>
+  <DockPanel DockPanel.Dock="Left" Width="202" Margin="0,0,18,0">
+   <Button DockPanel.Dock="Bottom" Content="＋ 新規入力" Click="NewProfile"/>
+   <ListBox Name="Profiles" DisplayMemberPath="Name" SelectionChanged="SelectProfile" Padding="5"/>
+  </DockPanel>
+  <DockPanel>
+   <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right">
+    <Button Name="Remove" Content="削除" Click="DeleteProfile"/>
+    <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Save20}" Name="Save" Content="追加" Click="SaveProfile"/>
+    <Button Content="閉じる" IsCancel="True"/>
+   </WrapPanel>
+   <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+     <TextBlock Text="表示名"/>
+     <TextBox Name="LabelBox" MaxLength="64" Margin="0,4,0,12"/>
+     <TextBlock Text="実行ファイル（絶対パス・環境変数・PATH 上の .exe 名）"/>
+     <DockPanel Margin="0,4,0,12">
+      <Button DockPanel.Dock="Right" Content="参照…" Click="Browse"/>
+      <TextBox TextChanged="PathChanged" Name="Executable" VerticalContentAlignment="Center"/>
+     </DockPanel>
+     <TextBlock Text="作業ディレクトリ（任意・例  %USERPROFILE%）"/>
+     <DockPanel Margin="0,4,0,6">
+      <Button DockPanel.Dock="Right" Content="参照…" Click="BrowseFolder"/>
+      <TextBox Name="Folder" TextChanged="PathChanged" VerticalContentAlignment="Center"/>
+     </DockPanel>
+     <Button Content="検出テスト（起動なし）" HorizontalAlignment="Left" Click="CheckPath"/>
+     <TextBlock Text="解決後のパス" Foreground="{StaticResource ShellMuted}"/>
+     <TextBox Name="Resolved" IsReadOnly="True" TextWrapping="Wrap" Margin="0,4,0,10"/>
+     <TextBlock Text="起動引数（任意）"/>
+     <TextBox Name="Arguments" MaxLength="4096" Margin="0,4,0,8"/>
+     <TextBlock Foreground="{StaticResource ShellMuted}" TextWrapping="Wrap" Text="例  pwsh.exe の場合は -NoLogo、bash.exe の場合は --login -i。信頼できるコンソール用のアプリを選び、引数に秘密情報を含めないでください。"/>
+     <TextBlock Name="Notice" Margin="0,10,0,0" Foreground="{StaticResource ShellWarning}" TextWrapping="Wrap"/>
+    </StackPanel>
+   </ScrollViewer>
+  </DockPanel>
+ </DockPanel>
+</Window>

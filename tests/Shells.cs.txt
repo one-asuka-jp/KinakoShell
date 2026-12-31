@@ -1,0 +1,63 @@
+using KinakoShell;
+
+var system = Path.GetFullPath("Windows/System32");
+var programs = Path.GetFullPath("Program Files");
+var user = Path.GetFullPath("User Programs");
+var profiles = ShellProfile.Discover(system, programs, user,
+    ["Ubuntu", "ubuntu", "Work Linux", "bad\" -e sh", "-e", "a\nb", "trailing\\"], _ => true);
+if (!profiles.Select(p => p.Id).Order().SequenceEqual(
+    new[] {"cmd","git","powershell","pwsh","wsl:Ubuntu","wsl:Work Linux"}.Order()))
+    throw new Exception("shell inventory");
+var distro = ShellProfile.Preferred(profiles, "wsl:Work Linux")!;
+if (distro.Command != $"\"{Path.Combine(system,"wsl.exe")}\" -d \"Work Linux\"")
+    throw new Exception("WSL quoting");
+var limited = ShellProfile.Discover(system, programs, user, ["Ubuntu"],
+    p => p.EndsWith("cmd.exe") || p.StartsWith(user));
+if (limited.Count != 2 || limited[1].Id != "git" || ShellProfile.Preferred(limited,"pwsh")?.Id != "cmd" ||
+    ShellProfile.Preferred(limited, "git")?.Id != "git" || ShellProfile.Preferred([], "cmd") != null)
+    throw new Exception("missing shells and preference");
+Console.WriteLine("PASS discovery, WSL names, quoting, per-user Git, preference and fallback");
+
+var manual = new ShellProfile("manual:" + Guid.NewGuid().ToString("N"), "Nushell",
+    Path.Combine(programs,"nu.exe"), "--config \"custom file.nu\"");
+if (!manual.ValidManual() || manual.Command != $"\"{manual.Exe}\" --config \"custom file.nu\"" ||
+    (manual with { Exe = "nu.exe" }).ValidManual() ||
+    (manual with { Exe = manual.Exe + ".bat" }).ValidManual() ||
+    (manual with { Arguments = "bad\ninput" }).ValidManual() ||
+    (manual with { Id = "cmd" }).ValidManual()) throw new Exception("manual profile validation");
+var restored = System.Text.Json.JsonSerializer.Deserialize<ShellProfile>(
+    System.Text.Json.JsonSerializer.Serialize(manual))!;
+profiles.Add(restored);
+if (restored != manual || ShellProfile.Preferred(profiles, manual.Id) != manual)
+    throw new Exception("manual preference");
+Console.WriteLine("PASS custom shell, absolute executable, quoted arguments, serialization and default");
+
+var aliases = Path.Combine(user, "WindowsApps");
+var other = Path.Combine(user, "Other");
+var aliasExe = Path.Combine(aliases, "pwsh.exe");
+var pathExe = Path.Combine(other, "pwsh.exe");
+var msiExe = Path.Combine(programs, "PowerShell", "7", "pwsh.exe");
+foreach (var available in new[] { new[] { msiExe, aliasExe, pathExe }, new[] { aliasExe, pathExe }, new[] { pathExe } })
+{
+    var detected = ShellProfile.Discover(system, programs, user, [], available.Contains, aliases, other);
+    if (detected.Single().Exe != available[0]) throw new Exception("PowerShell precedence");
+}
+if (ShellProfile.Resolve("pwsh.exe", ";.;relative; ;", _ => true) != null ||
+    ShellProfile.Resolve("./pwsh.exe", other, _ => true) != null ||
+    ShellProfile.Resolve("pwsh.exe", $";.;relative;\"{other}\"", _ => true) != pathExe)
+    throw new Exception("relative PATH entry accepted");
+var temp = Directory.CreateTempSubdirectory();
+try
+{
+    var exe = Path.Combine(temp.FullName, "test shell.exe");
+    File.WriteAllText(exe, "");
+    Environment.SetEnvironmentVariable("KINAKO_TEST_DIR", temp.FullName);
+    var configured = manual with { Source = Path.Combine("%KINAKO_TEST_DIR%", "test shell.exe"),
+        WorkingDirectory = "%KINAKO_TEST_DIR%" };
+    var resolved = configured.ResolveLaunch();
+    if (resolved?.Exe != exe || resolved.WorkingDirectory != temp.FullName || resolved.Exe == configured.Exe ||
+        (configured with { WorkingDirectory = "relative" }).ResolveLaunch() != null)
+        throw new Exception("working directory or resolution change");
+}
+finally { temp.Delete(true); }
+Console.WriteLine("PASS MSI / Store / PATH priority, relative path exclusion, environment and changed target");
