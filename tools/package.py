@@ -49,6 +49,7 @@ LICENSE WPF-UI-LICENSE.md WPF-UI-ThirdPartyNotices.txt
 licenses/WebView2-LICENSE.txt licenses/WebView2-NOTICE.txt
 web/xterm-LICENSE.txt web/addon-fit-LICENSE.txt web/index.html
 web/xterm.js web/xterm.css web/addon-fit.js web/terminal.js web/live.js
+docs/images/session-chat.png docs/images/live-monitor.png docs/images/mask-manager.png
 README.md GUIDE.md QUICK.md MASKS.md AI.md LIVE.md RECEIVER-SETUP.md PACKAGING.md
 """))
 windows.update(viewer)
