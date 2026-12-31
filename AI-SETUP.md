@@ -1,5 +1,7 @@
 # AI 専用 Linux VM から閲覧を申請する
 
+検証環境は Linux、Python 3.12.14、cryptography 50.0.0 です。動作確認時の組み合わせで、必須の固定バージョンではありません。使用中の版は `python -m pip show cryptography` で確認できます。
+
 管理者が Tailscale 参加と [接続制限](SECURITY.md) を設定した専用 VM を使います。VM を操作できない AI はここで停止します。Python 3.9 以上と venv が必要です。Ubuntu で venv がない場合は管理者に python3-venv の導入を依頼します。
 
 Viewer ZIP を展開し、viewer.py のあるディレクトリで一般ユーザーとして実行します。

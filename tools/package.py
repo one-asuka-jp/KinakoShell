@@ -1,0 +1,61 @@
+"""Package the framework-dependent 0.35.1 builds. See PACKAGING.md."""
+import hashlib
+import sys
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root = Path(__file__).resolve().parents[1]
+if len(sys.argv) != 4:
+    sys.exit("Usage: python tools/package.py WIN_DIR RECEIVER_DIR NEW_OUTPUT_DIR")
+win, recv, out = map(Path, sys.argv[1:])
+
+
+def files(base, names):
+    result = {}
+    for name in names.split():
+        content = (base / name).read_bytes()
+        if not content:
+            raise ValueError(f"Empty file: {name}")
+        result[name] = content
+    return result
+
+
+def package(name, entries):
+    path = out / name
+    with ZipFile(path, "x", ZIP_DEFLATED) as archive:
+        for item, data in entries.items():
+            archive.writestr(item, data)
+    with ZipFile(path) as archive:
+        if archive.namelist() != list(entries) or archive.testzip():
+            raise ValueError(name)
+        for item, data in entries.items():
+            if archive.read(item) != data:
+                raise ValueError(item)
+    print(name, len(entries), "OK")
+    return path.read_bytes()
+
+
+viewer = files(root, "LICENSE viewer.py AI-SETUP.md AI-PROMPT.md SECURITY.md AUTH.md CHAT.md")
+receiver = {**viewer, **files(root, "RECEIVER-SETUP.md LIVE.md MASKS.md"),
+            **files(recv, "Receiver.dll Receiver.deps.json Receiver.runtimeconfig.json")}
+windows = files(win, """
+KinakoShell.exe KinakoShell.dll KinakoShell.deps.json KinakoShell.runtimeconfig.json
+Wpf.Ui.Abstractions.dll Wpf.Ui.dll Microsoft.Web.WebView2.Core.dll
+Microsoft.Web.WebView2.WinForms.dll Microsoft.Web.WebView2.Wpf.dll
+WebView2Loader.dll runtimes/win-x64/native/WebView2Loader.dll
+""")
+windows.update(files(root, """
+LICENSE WPF-UI-LICENSE.md WPF-UI-ThirdPartyNotices.txt
+licenses/WebView2-LICENSE.txt licenses/WebView2-NOTICE.txt
+web/xterm-LICENSE.txt web/addon-fit-LICENSE.txt web/index.html
+web/xterm.js web/xterm.css web/addon-fit.js web/terminal.js web/live.js
+README.md GUIDE.md QUICK.md MASKS.md AI.md LIVE.md RECEIVER-SETUP.md PACKAGING.md
+"""))
+windows.update(viewer)
+out.mkdir(parents=True, exist_ok=False)
+windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)
+windows["Viewer/KinakoViewer.zip"] = package("KinakoViewer.zip", viewer)
+package("KinakoShell-0.35.1-beta-win-x64.zip", windows)
+with (out / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as manifest:
+    for path in sorted(out.glob("*.zip")):
+        print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=manifest)

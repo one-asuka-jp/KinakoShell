@@ -1,26 +1,27 @@
 # KinakoShell 0.35.1 Beta
 
-Windows 11 x64 向けのターミナルです。配信者がシェルを操作し、承認した閲覧者と画面やチャットを共有できます。初回は機密情報を含まない例で随時確認モードをお試しください。
+**人間が操作し、AI が見守る。** Windows 11 x64 向けのターミナルです。承認した相手に端末の出力を見せ、チャットで提案を受け取れます。提案をシェルに入力するか、実行するかは利用者が決めます。
 
-[Ubuntu 導入](RECEIVER-SETUP.md) ・ [AI 閲覧環境](AI-SETUP.md) ・ [AI への依頼文](AI-PROMPT.md) ・ [安全な運用](SECURITY.md)
+## 初めて起動する
 
-Windows 配布 ZIP の Ubuntu/KinakoReceiver.zip は Ubuntu に、Viewer/KinakoViewer.zip は閲覧用 VM に転送します。
+1. [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) の Desktop Runtime と ASP.NET Core Runtime の両方を x64 版で用意し、WebView2 Runtime を確認します。
+2. Windows 用の `KinakoShell-0.35.1-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
+3. 共有をオフにしたままシェルで `echo KinakoShell` を試します。ローカル利用に Ubuntu や Tailscale は不要です。
 
-[操作説明書](GUIDE.md) ・ [配信中の早見表](QUICK.md)
+## 共有方法を選ぶ
 
-[共有クリップボード](AI.md) ・ [ライブ共有とログ設定](LIVE.md) ・ [閲覧者の承認](AUTH.md) ・ [マスク管理](MASKS.md) ・ [セッションチャット](CHAT.md)
+| やりたいこと | 最初に読むもの |
+|---|---|
+| エラーを一度だけ相談する | [共有クリップボード](AI.md) |
+| 見せる範囲を手元で試す | [操作説明書](GUIDE.md) の仮想閲覧者と随時確認 |
+| 遠隔の AI と作業する | [安全な運用](SECURITY.md) → [接続経路の設定](LIVE.md) → [AI 専用 VM](AI-SETUP.md) |
+| Ubuntu で中継する | [Receiver の導入](RECEIVER-SETUP.md) |
 
-随時確認でモニターの記録範囲を破棄し、新しい出力から取得を再開できます。共有中は左下の閲覧状態から閲覧者管理画面を開けます。
+Windows 版の `Ubuntu/KinakoReceiver.zip` は Ubuntu 用です。AI 専用 VM には `Viewer/KinakoViewer.zip` だけを渡し、[依頼文](AI-PROMPT.md) を使えます。書き込みキーは配信者が管理します。
 
-マスク済み公開画面とセッション記録を個別に保存できます。未加工出力の保存には追加の選択と確認が必要です。[ログ設定](LIVE.md#今回のセッションログ)
+最初は「随時確認」で、マスクした下書きを確認してから公開します。フルライブでは確定したコマンドや出力が自動で共有されます。機密操作の前に共有とログを停止してください。
 
-0.33 では複数行のマスク、随時確認と共有クリップボードの公開前検査、設定の上書き防止、SSE の切断と終了予定時刻の通知を改善しました。詳細は [ライブ共有](LIVE.md) を参照してください。
-
-フルライブ開始時の「開始前の画面を配信しない」は毎回オンです。現在の画面も共有する場合だけ外してください。
-
-随時確認は開始直後から下書きを更新し、編集中の文字は確定まで反映しません。保護解除の操作は不要です。確定文を公開すると、閲覧禁止に戻すか共有を終えるまで表示を維持します。フルライブへの切り替えを確認すると新しい出力の配信を開始し、入力中に公開画面を固定します。通常の Enter 後に出力の改行を確認して再開します。配信中は「ライブモニター」→「認証情報」で残り時間を変更できます。配信上限は初期値10分で、終了5分前に延長を選べます。Ubuntu 常駐方式では Receiver も 0.33 に更新してください。[詳細と確認方法](LIVE.md#フルライブ)
-Windows 11、.NET 8 Desktop Runtime、WebView2 Runtime、ASP.NET Core Runtime 8 x64 を使用します。
-配布ZIPをフォルダーごと展開し KinakoShell.exe を起動してください。exe単独の移動はできません。
+[配信中の早見表](QUICK.md) ・ [閲覧者の承認](AUTH.md) ・ [マスク管理](MASKS.md) ・ [チャット](CHAT.md) ・ [ログ設定](LIVE.md#今回のセッションログ)
 
 ## ローカルシェル
 
@@ -71,6 +72,9 @@ Ctrl+Shift+C で選択範囲をコピー、Ctrl+V、Ctrl+Shift+V、Shift+Insert 
 WebView2 はローカルの web フォルダーを仮想ホスト terminal.invalid に割り当てます。プロファイルは %LOCALAPPDATA% 以下の KinakoShell に作成されます。
 
 ## 開発
+
+[Windows・Receiver・Viewer の配布 ZIP 作成と検査](PACKAGING.md)
+
 Windows + .NET 8 SDK で dotnet publish -c Release を実行。WebView2 SDK と WPF-UI 4.3.0 は NuGet から取得します。WPF UI とその依存ライブラリのライセンスは WPF-UI-LICENSE.md と WPF-UI-ThirdPartyNotices.txt を参照してください。
 端末は xterm.js 6.0.0 と addon-fit 0.11.0 を同梱。ライセンスは web 内。
 

@@ -1,0 +1,27 @@
+# 0.35.1 Beta の配布 ZIP を作る
+
+配布担当者向けです。通常の利用者は Windows 版の ZIP を展開して KinakoShell.exe を開いてください。
+
+## ビルドと梱包
+
+.NET 8 SDK と Python 3.10 以上を用意し、ソース一式のルートで実行します。下記は Windows PowerShell の例です。Linux では python を python3 に読み替えます。各コマンドが失敗したら次に進まず、原因を確認します。
+
+```powershell
+dotnet publish KinakoShell.csproj -c Release -r win-x64 --self-contained false -p:EnableWindowsTargeting=true -o publish/win
+dotnet publish receiver/Receiver.csproj -c Release --no-self-contained -p:UseAppHost=false -o publish/receiver
+python tools/package.py publish/win publish/receiver publish/packages
+```
+
+毎回クリーンなソースと新しい出力先を使います。梱包先が既にある場合は別名を指定します。publish の出力だけでは権利表示や説明書が揃いません。スクリプトは指定したファイルのみを収録し、欠落・空ファイル・ZIP の内容不一致で停止します。途中で停止した出力は配布しません。
+
+## 配布前の確認
+
+1. 3 件の OK と SHA256SUMS.txt を確認します。Windows では下記の各ハッシュを同名ファイルの記載値と照合します。Linux では出力先で sha256sum -c SHA256SUMS.txt を実行できます。
+2. Windows 版には本体の LICENSE、WPF UI の使用許諾と通知、web 内の xterm.js と addon-fit のライセンス、licenses 内の WebView2 の使用許諾と通知が必要です。Receiver と Viewer の ZIP にも本体の LICENSE が入ります。Python と cryptography は別途導入します。
+3. Windows 版内の Ubuntu と Viewer の ZIP は単体配布用と同じです。Windows で展開後の起動・貼り付け、Ubuntu で ready 表示、専用 VM で申請と承認後の閲覧を確認します。試験用の鍵やログは配布しません。
+4. 依存関係やバージョンを変更した場合は tools/package.py の対象と各ライセンスを再確認します。梱包処理は GitHub に送信しません。
+
+```powershell
+Get-FileHash -Algorithm SHA256 publish/packages/*.zip
+Get-Content publish/packages/SHA256SUMS.txt
+```
