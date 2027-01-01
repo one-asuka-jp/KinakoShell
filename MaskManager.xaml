@@ -1,36 +1,22 @@
-<Window xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" x:Class="KinakoShell.MaskManager" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="マスク管理" Width="680" Height="740" MinWidth="510" MinHeight="650" Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}" FontSize="14" FontFamily="Yu Gothic UI" WindowStartupLocation="CenterOwner">
+<Window xmlns:loc="clr-namespace:KinakoShell" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" x:Class="KinakoShell.MaskManager" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="{loc:Text MasksAlt}" Width="680" Height="740" MinWidth="510" MinHeight="650" Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}" FontSize="14" FontFamily="Yu Gothic UI" WindowStartupLocation="CenterOwner">
  <DockPanel Margin="18">
   <StackPanel DockPanel.Dock="Top">
-   <TextBlock FontSize="19" Text="随時確認・フルライブの自動マスク" FontWeight="SemiBold"/>
-   <TextBlock Margin="0,4" TextWrapping="Wrap" Foreground="{StaticResource ShellWarning}" Text="管理中は閲覧禁止に切り替えます。閉じても配信は自動再開しません。"/>
-   <DockPanel Margin="0,2,0,6">
-    <Button DockPanel.Dock="Right" Name="UseSelection" Content="入力欄へ" IsEnabled="False" Click="CopySelection"/>
-    <TextBlock Name="SelectionNote" VerticalAlignment="Center" Text="モニターで文字列を選択するとここに反映されます。"/>
+   <TextBlock FontSize="19" Text="{loc:Text AutomaticMaskingForReviewAndLive}" FontWeight="SemiBold"/>
+   <TextBlock Margin="0,4" TextWrapping="Wrap" Foreground="{StaticResource ShellWarning}" Text="{loc:Text OpeningThisWindowMakesTheScreen}"/>
+   <DockPanel Margin="0,4">
+    <TextBlock Text="{loc:Text MaskLabelStyle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+    <ComboBox Name="LabelStyle" Padding="6">
+     <ComboBoxItem Content="[MASKED]"/>
+     <ComboBoxItem Content="[MASKED:API_TOKEN]"/>
+     <ComboBoxItem Content="[MASKED:IDENTIFIER_1]"/>
+    </ComboBox>
    </DockPanel>
-  </StackPanel>
-  <StackPanel DockPanel.Dock="Bottom">
-   <ComboBox Name="Category" SelectionChanged="KindChanged" Margin="0,8,0,0" Padding="6">
-    <ComboBoxItem Content="一時機密 • メモリのみ"/>
-    <ComboBoxItem Content="固定機密 • 保存時にマスターパスワードが必要"/>
-    <ComboBoxItem Content="固定識別情報 • ホスト名など"/>
-    <ComboBoxItem Content="マスクパターン • 指定した文字列の後から行末を隠す"/>
-   </ComboBox>
-   <TextBlock Margin="0,8,0,4" Text="対象文字列（パターンは「MY_KEY=」などの開始文字列だけを入力）"/>
-   <PasswordBox Name="Hidden" Padding="6" MaxLength="24000"/>
-   <TextBox Name="VisibleValue" IsUndoEnabled="False" Padding="6" Visibility="Collapsed" MaxLength="24000" TextWrapping="Wrap" MaxHeight="80" VerticalScrollBarVisibility="Auto"/>
-   <CheckBox Name="Reveal" Content="文字列を表示" Foreground="White" Margin="0,8" Checked="ShowValue" Unchecked="HideValue"/>
-   <TextBlock Text="メモ（用途など）"/>
-   <TextBox Name="Note" Padding="6" MaxLength="200" Margin="0,4" IsUndoEnabled="False"/>
-   <CheckBox Name="Persist" Content="次回も使う（この Windows ユーザー用に暗号化して保存）" Foreground="White" Margin="0,8"/>
-   <TextBlock Name="Message" Foreground="{StaticResource ShellWarning}" TextWrapping="Wrap" Margin="0,4"/>
-   <WrapPanel>
-    <Button Content="新規入力" Click="NewItem"/>
-    <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon ShieldLock20}" Name="Apply" Content="登録" Click="Save"/>
-    <Button Name="Remove" Content="削除" Click="Delete"/>
-    <Button Name="InsertRegistered" Content="登録値をシェルへ挿入" Click="InsertValue" IsEnabled="False"/>
-    <Button Content="閉じる" Click="CloseManager"/>
-   </WrapPanel>
+   <TextBlock Text="{loc:Text MaskLabelPrivacy}" TextWrapping="Wrap" Foreground="{StaticResource ShellMuted}"/>
+   <DockPanel Margin="0,2,0,6">
+    <Button DockPanel.Dock="Right" Name="UseSelection" Content="{loc:Text UseSelection}" IsEnabled="False" Click="CopySelection"/>
+    <TextBlock Name="SelectionNote" TextWrapping="Wrap" VerticalAlignment="Center" Text="{loc:Text SelectTextInTheMonitorTo}"/>
+   </DockPanel>
   </StackPanel>
   <TabControl Name="Lists" Foreground="{StaticResource ShellText}" Background="{StaticResource ShellSurface}">
    <TabControl.ItemContainerStyle>
@@ -59,25 +45,61 @@
      </Setter>
     </Style>
    </TabControl.ItemContainerStyle>
-   <TabItem Header="初期パターン">
+   <TabItem Header="{loc:Text BuiltInPatterns}">
     <DockPanel>
-     <TextBlock DockPanel.Dock="Top" Foreground="{StaticResource ShellText}" TextWrapping="Wrap" Margin="6" Text="常時有効 • 名前の後の = または : から行末までをマスク。大文字・小文字を区別しません。"/>
+     <CheckBox DockPanel.Dock="Top" Name="FieldOption" Margin="6,2" Foreground="{StaticResource ShellText}"
+               Content="{loc:Text MaskFields}" ToolTip="{loc:Text MaskFieldsHint}"/>
+     <WrapPanel DockPanel.Dock="Top">
+     <CheckBox Name="IPv4Option" Margin="6" Foreground="{StaticResource ShellText}"
+               Content="{loc:Text MaskIPv4}" ToolTip="{loc:Text MaskIPv4Hint}"/>
+     <CheckBox Name="IPv6Option" Margin="6" Foreground="{StaticResource ShellText}"
+               Content="{loc:Text MaskIPv6}" ToolTip="{loc:Text MaskIPv6Hint}"/>
+     </WrapPanel>
+     <TextBlock DockPanel.Dock="Top" Foreground="{StaticResource ShellText}" TextWrapping="Wrap" Margin="6" Text="{loc:Text AlwaysOnMasksValuesAfterOr}"/>
+     <DockPanel DockPanel.Dock="Bottom" Margin="6,8,6,4">
+      <Button DockPanel.Dock="Right" Content="{loc:Text Close}" Click="CloseManager"/>
+      <Button HorizontalAlignment="Left" Content="{loc:Text New}" Click="NewItem"/>
+     </DockPanel>
      <ListView Name="Presets">
       <ListView.View><GridView>
-       <GridViewColumn Header="項目名" DisplayMemberBinding="{Binding Name}" Width="270"/>
-       <GridViewColumn Header="内容" DisplayMemberBinding="{Binding Note}" Width="300"/>
+       <GridViewColumn Header="{loc:Text Name}" DisplayMemberBinding="{Binding Name}" Width="270"/>
+       <GridViewColumn Header="{loc:Text Description}" DisplayMemberBinding="{Binding Note}" Width="300"/>
       </GridView></ListView.View>
      </ListView>
     </DockPanel>
    </TabItem>
-   <TabItem Header="登録したマスク">
+   <TabItem Header="{loc:Text CustomMasks}">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Bottom">
+      <ComboBox Name="Category" SelectionChanged="KindChanged" Margin="0,8,0,0" Padding="6">
+       <ComboBoxItem Content="{loc:Text TemporarySecretMemoryOnly}"/>
+       <ComboBoxItem Visibility="Collapsed" IsEnabled="False"/>
+       <ComboBoxItem Content="{loc:Text IdentifierHostnameOrSimilar}"/>
+       <ComboBoxItem Content="{loc:Text PatternHideEverythingAfterAPrefix}"/>
+      </ComboBox>
+      <TextBlock Margin="0,8,0,4" TextWrapping="Wrap" Text="{loc:Text TextToMaskForPatternsEnter}"/>
+      <PasswordBox Name="Hidden" Padding="6" MaxLength="24000"/>
+      <TextBox Name="VisibleValue" IsUndoEnabled="False" Padding="6" Visibility="Collapsed" MaxLength="24000" TextWrapping="Wrap" MaxHeight="80" VerticalScrollBarVisibility="Auto"/>
+      <CheckBox Name="Reveal" Content="{loc:Text ShowText}" Foreground="White" Margin="0,8" Checked="ShowValue" Unchecked="HideValue"/>
+      <TextBlock Text="{loc:Text HmacNote}"/>
+      <TextBox Name="Note" Padding="6" MaxLength="200" Margin="0,4" IsUndoEnabled="False"/>
+      <CheckBox Name="Persist" Content="{loc:Text KeepForNextTimeEncryptedFor}" Foreground="White" Margin="0,8"/>
+      <TextBlock Name="Message" Foreground="{StaticResource ShellWarning}" TextWrapping="Wrap" Margin="0,4"/>
+      <WrapPanel>
+       <Button Content="{loc:Text New}" Click="NewItem"/>
+       <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon ShieldLock20}" Name="Apply" Content="{loc:Text Register}" Click="Save"/>
+       <Button Name="Remove" Content="{loc:Text Delete}" Click="Delete"/>
+       <Button Content="{loc:Text Close}" Click="CloseManager"/>
+      </WrapPanel>
+     </StackPanel>
   <ListView Name="ItemsList" SelectionChanged="SelectItem" SelectionMode="Single">
    <ListView.View><GridView>
-    <GridViewColumn Header="対象" DisplayMemberBinding="{Binding Hint}" Width="125"/>
-    <GridViewColumn Header="メモ" DisplayMemberBinding="{Binding Note}" Width="330"/>
-    <GridViewColumn Header="保存期間" DisplayMemberBinding="{Binding Duration}" Width="130"/>
+    <GridViewColumn Header="{loc:Text Target}" DisplayMemberBinding="{Binding Hint}" Width="125"/>
+    <GridViewColumn Header="{loc:Text Note}" DisplayMemberBinding="{Binding Note}" Width="330"/>
+    <GridViewColumn Header="{loc:Text Retention}" DisplayMemberBinding="{Binding Duration}" Width="130"/>
    </GridView></ListView.View>
   </ListView>
+    </DockPanel>
    </TabItem>
   </TabControl>
  </DockPanel>

@@ -19,8 +19,8 @@ public partial class LiveWindow
         WriteBox.Text = (entry?.WritePort ?? 18744).ToString();
         if (historyReady)
             HistoryNote.Text = entry is { ReadPort: null }
-                ? "旧履歴です。新しい標準ポートを表示しています。Serve の設定と照合してください。"
-                : "入力欄の ▼ から履歴を選択できます。";
+                ? Ui.Get("LegacyEntryCheckTheNewDefault")
+                : Ui.Get("UseToSelectAPreviousHost");
     }
 
     Destination? FindHost(string host) => history.FirstOrDefault(x =>
@@ -38,7 +38,7 @@ public partial class LiveWindow
             history = JsonSerializer.Deserialize<List<Destination>>(data) ?? throw new InvalidDataException();
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
-        catch { HistoryNote.Text = "履歴が読めないため保存を停止しました。手入力できます。"; return; }
+        catch { HistoryNote.Text = Ui.Get("CannotReadHistorySavingIsDisabled"); return; }
         historyReady = true;
         RefreshHistory();
     }
@@ -77,13 +77,13 @@ public partial class LiveWindow
     {
         if (!historyReady) return;
         var current = FindHost(HostBox.Text);
-        if (current == null) { HistoryNote.Text = "削除する履歴を選択してください。"; return; }
+        if (current == null) { HistoryNote.Text = Ui.Get("SelectAHistoryEntryToRemove"); return; }
         try
         {
             WriteHistory(history.Where(x => x != current).ToList());
             RefreshHistory();
-            HistoryNote.Text = "履歴から削除しました。";
+            HistoryNote.Text = Ui.Get("RemovedFromHistory");
         }
-        catch { HistoryNote.Text = "履歴を変更できません。"; }
+        catch { HistoryNote.Text = Ui.Get("CannotUpdateHistory"); }
     }
 }

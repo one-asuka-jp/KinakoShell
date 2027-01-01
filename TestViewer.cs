@@ -17,19 +17,19 @@ internal sealed partial class LivePanels
     {
         if (finished) return;
         var label = $"TestViewer-{++testNumber}";
-        var window = Panel($"KinakoShell  |  仮想閲覧者 {testNumber}", 940, 520);
+        var window = Panel(Ui.Get("KinakoShellTestViewer", testNumber), 940, 520);
         testWindows.Add(window);
         window.MinWidth = 620;
         var body = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
-        var status = Label("接続中…");
-        header.Children.Add(Label("テスト用 • 同時起動数に応じて取得間隔を調整します。公開中は取得回数に含まれます。"));
+        var status = Label(Ui.Get("Connecting"));
+        header.Children.Add(Label(Ui.Get("TestViewerPollingAdjustsToThe")));
         header.Children.Add(Label(endpoint));
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var point = signer.ExportParameters(false).Q;
         var pub = point.X!.Concat(point.Y!).ToArray();
         testFingerprints.Add(Convert.ToHexString(SHA256.HashData(pub)));
-        header.Children.Add(Label("仮想閲覧者の鍵指紋  " + Convert.ToHexString(SHA256.HashData(pub))));
+        header.Children.Add(Label(Ui.Get("TestViewerFingerprint") + Convert.ToHexString(SHA256.HashData(pub))));
         header.Children.Add(status);
         header.Children.Add(Pin(window));
         DockPanel.SetDock(header, Dock.Top);
@@ -85,13 +85,13 @@ internal sealed partial class LivePanels
                     var text = "";
                     var state = (int)response.StatusCode switch
                     {
-                        202 => "閲覧者管理で指紋を照合して登録・承認してください",
-                        403 => "拒否・禁止・失効",
-                        429 => "受付上限 • 自動再試行中",
-                        423 => "閲覧禁止",
-                        401 => "認証不可・共有終了",
-                        200 => "取得成功",
-                        _ => "取得できません"
+                        202 => Ui.Get("VerifyTheFingerprintInViewersThen"),
+                        403 => Ui.Get("DeniedBlockedOrRevoked"),
+                        429 => Ui.Get("AtCapacityRetrying"),
+                        423 => Ui.Get("Private"),
+                        401 => Ui.Get("AuthenticationFailedOrSessionEnded"),
+                        200 => Ui.Get("Received"),
+                        _ => Ui.Get("CannotRetrieve")
                     };
                     if ((int)response.StatusCode is 200 or 423)
                     {
@@ -105,7 +105,7 @@ internal sealed partial class LivePanels
                         text = VisibleText(doc.RootElement.GetProperty("text").GetString() ?? "");
                     }
                     if (cancel.IsCancellationRequested) return;
-                    if (version != Version || pending) { text = ""; state = "切り替え中"; }
+                    if (version != Version || pending) { text = ""; state = Ui.Get("Switching"); }
                     chat.Refresh(lines);
                     var code = response.Headers.TryGetValues("X-Kinako-Viewer-Code", out var codes) ? codes.FirstOrDefault() : "";
                     status.Text = $"{code}  {state}   HTTP {(int)response.StatusCode}   {DateTime.Now:HH:mm:ss}";
@@ -115,7 +115,7 @@ internal sealed partial class LivePanels
                 {
                     chat.Refresh(null);
                     content.Clear();
-                    status.Text = "取得失敗 • 接続先を確認してください。再試行中…";
+                    status.Text = Ui.Get("ReadFailedCheckTheReceiverRetrying");
                 }
                 await Task.Delay(Math.Max(1000, testWindows.Count * 400), cancel.Token);
             }

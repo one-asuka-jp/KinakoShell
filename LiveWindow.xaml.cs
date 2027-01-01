@@ -17,7 +17,7 @@ public partial class LiveWindow : Window
         {
             Review.IsChecked = true;
             Review.IsEnabled = false;
-            Review.Content = "マスク管理中は閲覧禁止で開始します";
+            Review.Content = Ui.Get("SharingStartsPrivateWhileManagingMasks");
         }
         LoadHistory();
         LocalMode.Checked += (_,_) => RefreshHistory();
@@ -34,7 +34,7 @@ public partial class LiveWindow : Window
     private async void DetectHost(object sender, RoutedEventArgs e)
     {
         Detect.IsHitTestVisible = false;
-        Detect.Content = "確認中…";
+        Detect.Content = Ui.Get("Checking");
         var original = HostBox.Text;
         try
         {
@@ -65,9 +65,9 @@ public partial class LiveWindow : Window
         }
         catch (Exception)
         {
-            if (IsVisible) MessageBox.Show(this, "自端末の DNS 名を取得できません。Tailscale のインストールと接続を確認するか、手入力してください。");
+            if (IsVisible) MessageBox.Show(this, Ui.Get("CannotGetThisPCSDNS"));
         }
-        finally { Detect.Content = "自端末を自動入力"; Detect.IsHitTestVisible = true; }
+        finally { Detect.Content = Ui.Get("UseThisPC"); Detect.IsHitTestVisible = true; }
     }
 
     public bool IncludeRaw => LogSession.IsChecked == true && LogRaw.IsChecked == true;
@@ -78,7 +78,7 @@ public partial class LiveWindow : Window
         if (!System.Text.RegularExpressions.Regex.IsMatch(dns, @"^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$") ||
             (RemoteMode.IsChecked == true && (Secret.Password.Length != 64 || !Secret.Password.All(Uri.IsHexDigit))))
         {
-            MessageBox.Show(this, "DNS 名と、Ubuntu 利用時は64桁の16進キーを確認してください。");
+            MessageBox.Show(this, Ui.Get("CheckTheDNSNameAndFor"));
             return;
         }
         static bool ParsePort(string text, out int port) =>
@@ -88,20 +88,20 @@ public partial class LiveWindow : Window
         if (!ParsePort(ReadBox.Text, out var readPort) || !ParsePort(RemoteMode.IsChecked == true ? WriteBox.Text : "18744", out var writePort)
             || (RemoteMode.IsChecked == true && readPort == writePort))
         {
-            MessageBox.Show(this, "ポートは 1～65535 の整数で指定してください。18741・18742 は内部用です。Ubuntu では別々の番号を使用してください。");
+            MessageBox.Show(this, Ui.Get("EnterPortsFromToPortsAnd"));
             return;
         }
         ReadPort = readPort;
         WritePort = writePort;
         if (!int.TryParse(MinutesBox.Text, out int minutes) || !LiveReceiver.ValidMinutes(minutes))
         {
-            MessageBox.Show(this, "配信上限は6～1440分の整数で指定してください。");
+            MessageBox.Show(this, Ui.Get("EnterAWholeNumberOfMinutes"));
             MinutesBox.Focus();
             return;
         }
         if (IncludeRaw && MessageBox.Show(this,
-            "閲覧禁止中の出力や編集途中の秘密情報も平文で保存します。未加工ログを有効にしますか？",
-            "未加工ログの確認", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            Ui.Get("RawLogsStorePrivateOutputAnd"),
+            Ui.Get("ConfirmRawLogging"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
             MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Minutes = minutes;
         DialogResult = true;
@@ -146,18 +146,15 @@ public partial class MainWindow
     private async void ToggleLive(object sender, RoutedEventArgs e)
     {
         if (live != null) { StopLive(); return; }
-        if (session == null) { Status.Text = "先に端末を起動してください。"; return; }
+        if (session == null) { Status.Text = Ui.Get("StartATerminalFirst"); return; }
         if (!Masks.Ready(this)) return;
         var source = session;
         var dialog = new LiveWindow { Owner = this };
         if (dialog.ShowDialog() != true || source != session) return;
 
         SessionLog? log = null;
-        bool logFailed = false;
-        string MaskText(string message) => LiveMask.Filter(message,
-            Masks.Items.Where(x => x.Kind != MaskKind.Prefix)
-                .SelectMany(x => x.Value.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(v => v.TrimEnd('\r')).Append(x.Value)),
-            Masks.Items.Where(x => x.Kind == MaskKind.Prefix).Select(x => x.Value));
+        bool logFailed = false, showNormalEnd = false;
+        string MaskText(string message) => Masks.Filter(message);
         void Record(Action<SessionLog> action)
         {
             if (log == null) return;
@@ -166,7 +163,7 @@ public partial class MainWindow
             {
                 logFailed = true;
                 panels?.LogError();
-                Status.Text = "ログ保存失敗・記録を停止しました";
+                Status.Text = Ui.Get("LogWriteFailedRecordingStopped");
                 try { log.Dispose(); } catch (Exception) { }
                 log = null;
             }
@@ -182,9 +179,9 @@ public partial class MainWindow
         liveFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         live = cancel;
         approvedCount = 0;
-        ShowAccess("準備中");
+        ShowAccess(AccessMode.Starting);
         ShowSharing(true);
-        LiveButton.Content = "中止";
+        LiveButton.Content = Ui.Get("Abort");
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
             { Timeout = TimeSpan.FromSeconds(3) };
         LiveReceiver? local = null;
@@ -206,7 +203,7 @@ public partial class MainWindow
                     ok = response.StatusCode == System.Net.HttpStatusCode.NoContent;
                 }
                 if (cancel.IsCancellationRequested) return false;
-                if (!ok && restrict) throw new InvalidOperationException("制限の同期に失敗しました。");
+                if (!ok && restrict) throw new InvalidOperationException(Ui.Get("CouldNotSyncRestrictions"));
                 if (ok && !restrict) ledger.Record(decision, decision.Test);
                 return ok;
             }
@@ -214,7 +211,8 @@ public partial class MainWindow
             {
                 if (live == cancel)
                 {
-                    Status.Text = "台帳の保存または同期を確認できないため共有停止";
+                    showNormalEnd = false;
+                    Status.Text = Ui.Get("SharingStoppedBecauseLedgerStorageOr");
                     cancel.Cancel();
                 }
                 throw;
@@ -226,9 +224,9 @@ public partial class MainWindow
             if (value != null) request.Content = new StringContent(value, Encoding.UTF8);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct);
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
-                throw new HttpRequestException($"HTTP {(int)response.StatusCode} (Ubuntu Receiver 0.4.1 が必要です)", null, response.StatusCode);
+                throw new HttpRequestException(Ui.Get("HTTPUbuntuReceiverRequired", (int)response.StatusCode), null, response.StatusCode);
             return await response.Content.ReadFromJsonAsync<LiveReceiver.Activity>(ct)
-                ?? throw new InvalidOperationException("Receiver 応答が空です");
+                ?? throw new InvalidOperationException(Ui.Get("EmptyReceiverResponse"));
         }
         try
         {
@@ -245,9 +243,9 @@ public partial class MainWindow
                 client.DefaultRequestHeaders.Add("X-Session", id);
                 var root = $"https://{host}:{dialog.WritePort}/v6";
                 using var legacy = await client.GetAsync(root + "/legacy", cancel.Token);
-                if (!legacy.IsSuccessStatusCode) throw new InvalidOperationException("旧台帳の取得失敗。Receiver 0.4.1 と書き込みキーを確認してください。");
+                if (!legacy.IsSuccessStatusCode) throw new InvalidOperationException(Ui.Get("CannotRetrieveTheLegacyLedgerCheck"));
                 var keys = await legacy.Content.ReadFromJsonAsync<Dictionary<string,LiveReceiver.Registration>>(cancel.Token);
-                ledger.Import(root, keys ?? throw new InvalidOperationException("旧台帳の応答が空です。"));
+                ledger.Import(root, keys ?? throw new InvalidOperationException(Ui.Get("EmptyLegacyLedgerResponse")));
                 using var sync = await client.PostAsJsonAsync($"{root}/start?minutes={minutes}", ledger.Snapshot(), cancel.Token);
                 sync.EnsureSuccessStatusCode();
                 started = true;
@@ -255,6 +253,7 @@ public partial class MainWindow
             cancel.Token.ThrowIfCancellationRequested();
             if (!started) throw new InvalidOperationException();
             cancel.CancelAfter(TimeSpan.FromMinutes(minutes));
+            Masks.Sharing = true;
             bool events = dialog.LogSession.IsChecked == true;
             bool masked = dialog.LogMasked.IsChecked == true;
             bool raw = dialog.IncludeRaw;
@@ -269,15 +268,14 @@ public partial class MainWindow
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "ログを作成できないため共有を終了します。保存先の権限と空き容量を確認してください。\n" + ex.Message);
+                    MessageBox.Show(this, Ui.Get("CannotCreateLogsSharingWillStop") + ex.Message);
                     return;
                 }
             }
             panels = new LivePanels(host, dialog.ReadPort, dialog.WritePort, id, local != null, StopLive, Masks.Managing || dialog.Review.IsChecked == true, ClearRecent,
                 ShowAccess, Manage);
             panels.LoadBlacklist = () => Task.FromResult<Dictionary<string,string>?>(ledger.Banned());
-            LiveButton.Content = "共有停止";
-            Masks.Sharing = true;
+            LiveButton.Content = Ui.Get("StopSharing");
             panels.TimeRequested += value =>
             {
                 reminder?.Close();
@@ -310,7 +308,8 @@ public partial class MainWindow
             ChatSlot.Visibility = Visibility.Visible;
             collecting = true;
             ClearRecent(initial: !panels.Full || dialog.ExcludePrevious.IsChecked == false);
-            Status.Text = dialog.RememberHost() ? "ライブ共有中" : "ライブ共有中（履歴の保存に失敗）";
+            showNormalEnd = dialog.RememberHost();
+            Status.Text = showNormalEnd ? Ui.Get("SharingActive") : Ui.Get("SharingActiveHistoryNotSaved");
             View.Focus();
             while (true)
             {
@@ -331,13 +330,13 @@ public partial class MainWindow
                     }
                     catch (HttpRequestException ex) when (replace && ex.StatusCode == System.Net.HttpStatusCode.NotFound)
                     {
-                        panels.TimeResult("変更できません。Ubuntu Receiver を 0.4.1 に更新してください。");
+                        panels.TimeResult(Ui.Get("CannotUpdateUpgradeUbuntuReceiverTo"));
                         continue;
                     }
                     cancel.Token.ThrowIfCancellationRequested();
                     cancel.CancelAfter(TimeSpan.FromSeconds(updated.Seconds));
                     prompted = updated.Seconds <= 300;
-                    if (replace) panels.TimeResult($"残り時間を{duration}分に変更しました。");
+                    if (replace) panels.TimeResult(Ui.Get("TimeRemainingSetToMinutes", duration));
                     Record(l => l.Write(replace ? "残り配信時間変更" : "配信延長", duration));
                 }
                 Masks.VerifyStore();
@@ -371,10 +370,11 @@ public partial class MainWindow
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (Exception ex) when (LiveReceiver.PortBusy(ex))
         {
-            Status.Text = "18741 使用中・共有未開始";
-            MessageBox.Show(this, "ポート 18741 が使用中です。別の KinakoShell で共有中の場合は、その画面で共有を停止してから再試行してください。", "ライブ共有");
+            showNormalEnd = false;
+            Status.Text = Ui.Get("PortBusySharingNotStarted");
+            MessageBox.Show(this, Ui.Get("PortIsBusyIfAnotherKinakoShell"), Ui.Get("LiveSharing"));
         }
-        catch (Exception ex) { Status.Text = "ライブ共有エラー " + ex.Message; }
+        catch (Exception ex) { showNormalEnd = false; Status.Text = Ui.Get("SharingError") + ex.Message; }
         finally
         {
             reminder?.Close();
@@ -388,10 +388,10 @@ public partial class MainWindow
             SwitchLiveMode.IsEnabled = false;
             panels = null;
             LiveButton.IsEnabled = false;
-            LiveButton.Content = "停止中";
-            ShowAccess("停止中");
+            LiveButton.Content = Ui.Get("Stopping");
+            ShowAccess(AccessMode.Stopping);
             bool stopped = true;
-            if (Status.Text == "ライブ共有中") Status.Text = "ライブ共有を終了しました";
+            if (showNormalEnd && !logFailed) Status.Text = Ui.Get("SharingEnded");
             try
             {
                 if (started && log?.HasEvents == true)
@@ -406,14 +406,14 @@ public partial class MainWindow
                 if (local != null) { local.Stop(id); await local.DisposeAsync(); }
                 else if (started) await Send(HttpMethod.Delete, null, CancellationToken.None);
             }
-            catch when (local != null) { stopped = false; Status.Text = "内蔵Receiverの終了に失敗しました。"; }
-            catch { stopped = false; Status.Text = "停止応答なし。Receiver は最終更新から10秒で失効します。"; }
+            catch when (local != null) { stopped = false; Status.Text = Ui.Get("CouldNotStopTheBuiltIn"); }
+            catch { stopped = false; Status.Text = Ui.Get("StopUnconfirmedTheReceiverExpiresSeconds"); }
             Record(l =>
             {
                 l.Write(started ? "共有終了" : "共有未開始");
                 l.Dispose();
             });
-            if (logFailed) Status.Text += "（ログ保存失敗）";
+            if (logFailed) Status.Text += Ui.Get("LogError");
             Masks.Sharing = false;
             ledger?.Dispose();
             live = null;
@@ -421,7 +421,7 @@ public partial class MainWindow
             liveFinished = null;
             LiveButton.IsEnabled = true;
             ShowSharing(false);
-            ShowAccess(stopped ? "オフ" : "停止未確認");
+            ShowAccess(stopped ? AccessMode.Off : AccessMode.StopUnknown);
         }
     }
 }

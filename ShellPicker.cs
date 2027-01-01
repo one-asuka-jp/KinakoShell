@@ -19,7 +19,7 @@ public partial class MainWindow
         try { dialog = new ShellManager(ManualShells.Load()) { Owner = this }; }
         catch (Exception)
         {
-            MessageBox.Show(this, "手動登録を読み込めません。登録ファイルは変更しません。");
+            MessageBox.Show(this, Ui.Get("CannotReadCustomShellsTheFile"));
             return;
         }
         dialog.ShowDialog();
@@ -31,7 +31,7 @@ public partial class MainWindow
     {
         var choices = ShellProfile.Installed();
         try { choices.AddRange(ManualShells.Load().Where(p => p.ResolveLaunch() != null)); }
-        catch (Exception) { MessageBox.Show(this, "手動登録を読み込めないため、自動検出したシェルのみ表示します。"); }
+        catch (Exception) { MessageBox.Show(this, Ui.Get("CannotReadCustomShellsOnlyDetected")); }
         string id = "cmd";
         try
         {
@@ -53,17 +53,17 @@ public partial class MainWindow
             Directory.CreateDirectory(Path.GetDirectoryName(Preference)!);
             if (profile.Id == "pwsh")
             {
-                if (MessageBox.Show(this, $"次回からこのファイルを自動起動しますか？\n{profile.Exe}",
-                    "既定シェル", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (MessageBox.Show(this, Ui.Get("LaunchThisFileAutomaticallyNextTime", profile.Exe),
+                    Ui.Get("DefaultShell"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 File.WriteAllLines(Preference, [profile.Id, profile.Exe]);
                 preferredPowerShell = profile.Exe;
             }
             else File.WriteAllText(Preference, profile.Id);
-            MessageBox.Show(this, $"次回は {profile.Name} で起動します。", "既定シェル");
+            MessageBox.Show(this, Ui.Get("NextLaunchWillUse", profile.Name), Ui.Get("DefaultShell"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, "既定シェルを保存できませんでした。");
+            MessageBox.Show(this, Ui.Get("CannotSaveTheDefaultShell"));
         }
     }
 
@@ -71,16 +71,17 @@ public partial class MainWindow
     {
         if (ShellChoice.SelectedItem is not ShellProfile selected || selected.ResolveLaunch() is not { } target)
         {
-            MessageBox.Show(this, "起動先または作業先が見つかりません。シェル管理で確認してください。");
+            MessageBox.Show(this, Ui.Get("ExecutableOrWorkingDirectoryMissingCheck"));
             return null;
         }
         string? expected = selected.Id == "pwsh" ? preferredPowerShell : selected.Exe;
         bool confirm = expected != null
             ? !string.Equals(expected, target.Exe, StringComparison.OrdinalIgnoreCase)
             : selected.Source != null || selected.Name.Contains("(Store)");
+        var knownName = expected ?? Ui.Get("Unverified");
         if (confirm && MessageBox.Show(this,
-            $"起動先を確認してください。\n前回  {expected ?? "未確認"}\n今回  {target.Exe}\n今回のみ起動しますか？",
-            "シェル起動", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            Ui.Get("VerifyTheExecutablePreviousCurrentLaunch", knownName, target.Exe),
+            Ui.Get("LaunchShell"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return null;
         return target;
     }

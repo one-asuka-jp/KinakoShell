@@ -1,4 +1,4 @@
-# KinakoShell 0.4.1 閲覧者の承認
+# KinakoShell 0.4.2 閲覧者の承認
 
 以下のポートは標準値です。変更時は実際の設定に読み替えてください。閲覧用 viewer.py の tail・events・chat には `--port 閲覧者ポート番号` を指定できます。
 

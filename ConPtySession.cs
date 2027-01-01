@@ -24,7 +24,7 @@ public sealed class ConPtySession : IDisposable
     public event Action<string>? Finished;
     internal void StartLocal(ShellProfile profile, short columns, short rows)
     {
-        if (!File.Exists(profile.Exe)) throw new FileNotFoundException("シェルが見つかりません。アプリを再起動して再検出してください。");
+        if (!File.Exists(profile.Exe)) throw new FileNotFoundException(Ui.Get("ShellNotFoundRestartTheApp"));
         Launch(profile.Exe, profile.Command, columns, rows, profile.WorkingDirectory);
     }
     private void Launch(string exe,string command,short columns,short rows,string? cwd = null)
@@ -43,7 +43,7 @@ public sealed class ConPtySession : IDisposable
                 await child.WaitForExitAsync();
                 var code=child.ExitCode;
                 Dispose();
-                await reader; Finished?.Invoke($"プロセス終了 (code {code})");
+                await reader; Finished?.Invoke(Ui.Get("ProcessExitedCode", code));
             }catch(Exception ex){if(disposed==0) Finished?.Invoke(ex.Message);}
         });
     }

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <RootNamespace>KinakoShell</RootNamespace>
     <TargetFramework>net8.0</TargetFramework>
     <Version>0.4.1</Version>
     <OutputType>Exe</OutputType>
@@ -7,6 +8,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Ui.cs"/>
+    <EmbeddedResource Include="../Resources/Strings*.resx" Link="Resources/%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <Compile Include="../LiveReceiver.cs"/>
     <Compile Include="../ViewerAuth.cs"/>
@@ -17,7 +20,7 @@
     <Compile Remove="Program.cs" Condition="'$(ShellTest)' == 'true'"/>
     <Compile Include="../ShellProfile.cs;../tests/Shells.cs.txt" Condition="'$(ShellTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(MaskTest)' == 'true'"/>
-    <Compile Include="../MaskFile.cs;../SessionLog.cs;../MaskVault.cs;../MonitorText.cs;../LiveMask.cs;../tests/Masks.cs.txt" Condition="'$(MaskTest)' == 'true'"/>
+    <Compile Include="../MaskFile.cs;../SessionLog.cs;../MaskVault.cs;../MonitorText.cs;../LiveMask.cs;../SessionMatcher.cs;../tests/Masks.cs.txt" Condition="'$(MaskTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(RestartTest)' == 'true'"/>
     <Compile Include="../tests/Restart.cs.txt" Condition="'$(RestartTest)' == 'true'"/>
   </ItemGroup>

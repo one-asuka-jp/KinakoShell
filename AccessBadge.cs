@@ -18,16 +18,16 @@ public partial class MainWindow
                 return Task.FromResult(true);
             }, () => false);
         }
-        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "配信者台帳を開けません"); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, Ui.Get("CannotOpenThePublisherLedger")); }
     }
 
     int approvedCount;
-    void ShowAccess(string mode)
+    void ShowAccess(AccessMode mode)
     {
         var display = AccessDisplay.For(mode, approvedCount);
         AccessLabel.Text = display.Label;
         AccessBadge.IsEnabled = panels != null || live == null;
-        AccessBadge.ToolTip = display.Hint + (panels == null ? "\nクリックで拒否リスト管理を開きます。" : "\nクリックで閲覧者管理を開きます。");
+        AccessBadge.ToolTip = display.Hint + (panels == null ? Ui.Get("ClickToManageDeniedViewers") : Ui.Get("ClickToManageViewers"));
         AccessBadge.Background = (Brush)FindResource("Access" + display.Tone);
         AccessIcon.Symbol = display.Tone switch
         {
@@ -41,7 +41,7 @@ public partial class MainWindow
 
     void ShowSharing(bool sharing)
     {
-        LiveButton.Content = sharing ? "共有停止" : "ライブ共有…";
+        LiveButton.Content = sharing ? Ui.Get("StopSharing") : Ui.Get("ShareLive");
         LiveButton.Appearance = sharing ? ControlAppearance.Danger : ControlAppearance.Primary;
         LiveButton.Icon = new SymbolIcon { Symbol = sharing ? SymbolRegular.ShareScreenStop20 : SymbolRegular.ShareScreenStart20 };
     }

@@ -7,16 +7,20 @@ namespace KinakoShell;
 
 internal enum MaskKind { Temporary, Secret, Identifier, Prefix }
 internal record MaskStore(MaskItem[] Standard, SealedMasks? Vault);
-internal record MaskItem(string Value, string Note, bool Persist, MaskKind Kind = MaskKind.Temporary)
+internal record MaskItem(string Value, string Note, bool Persist, MaskKind Kind = MaskKind.Temporary, bool Manual = false)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SessionMatcher.Rule? Rule { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Imported { get; init; }
     public string Hint => Kind switch
     {
-        MaskKind.Prefix => "行末 • " + Value,
-        MaskKind.Identifier => "識別 ••••",
-        MaskKind.Secret => "機密 ••••",
-        _ => "一時 ••••"
+        MaskKind.Prefix => Ui.Get("Prefix") + Value,
+        MaskKind.Identifier => Ui.Get("ID"),
+        MaskKind.Secret => Ui.Get("Secret"),
+        _ => Ui.Get("Temp")
     };
-    public string Duration => Persist ? (Kind == MaskKind.Secret ? "マスター＋DPAPI" : "DPAPI") : "アプリ終了まで";
+    public string Duration => Persist ? (Kind == MaskKind.Secret ? Ui.Get("MasterDPAPI") : "DPAPI") : Ui.Get("UntilExit");
     public override string ToString() => Hint;
 }
 
@@ -27,7 +31,23 @@ internal static class Masks
     static List<MaskItem>? items;
     static MaskManager? manager;
     static readonly MaskFile storeFile = new(FileName);
-    public static void VerifyStore() => storeFile.Verify();
+    static readonly MaskFile prefixFile = new(Path.ChangeExtension(FileName, ".prefixes"));
+    static SessionMatcher matcher = new();
+    public static void VerifyStore() { storeFile.Verify(); prefixFile.Verify(); }
+    public static bool Same(MaskItem entry, string value) => matcher.Same(entry.Rule, value);
+    static MaskItem Encode(MaskItem item)
+    {
+        if (item.Kind == MaskKind.Prefix || item.Rule != null) return item;
+        string type = item.Manual ? "MANUAL" : item.Kind == MaskKind.Identifier ? "IDENTIFIER" : "SECRET";
+        return item with { Value = "", Rule = matcher.Register(item.Value,type) };
+    }
+    static void Reindex() => matcher.Reset(Items.Select(i => i.Rule).OfType<SessionMatcher.Rule>());
+    static void Release()
+    {
+        matcher.Dispose();
+        matcher = new();
+        MaskSession.Clear(ref items, ref masterKey, ref salt);
+    }
 
     public static bool CheckExport(Window owner, System.Windows.Controls.TextBox editor, Action<string,int>? audit = null, bool review = false)
     {
@@ -35,15 +55,15 @@ internal static class Masks
         string text = editor.Text;
         if (text.Length > LiveMask.Limit)
         {
-            MessageBox.Show(owner, "検査できる範囲は24,000文字までです。分割してください。");
+            MessageBox.Show(owner, Ui.Get("CheckUpToCharactersAtOnce"));
             return false;
         }
         int spans = 0;
         var safe = Filter(text, report: n => spans = n);
         if (safe == text || (review && safe.Replace("\r\n", "\n") == text.Replace("\r\n", "\n"))) return true;
         audit?.Invoke("公開前の機密候補検出", spans);
-        if (MessageBox.Show(owner, "機密情報の候補を検出したため公開を止めました。自動マスクを適用して再確認しますか？",
-            "公開前検査", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (MessageBox.Show(owner, Ui.Get("PublishingPausedBecausePossibleSecretsWere"),
+            Ui.Get("PrePublicationCheck"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
         {
             editor.SelectAll();
             editor.SelectedText = safe;
@@ -52,15 +72,83 @@ internal static class Masks
         return false;
     }
 
-    public static string Filter(string text, bool clipped = false, Action<int>? report = null) => LiveMask.Filter(text,
-        Items.Where(x => x.Kind != MaskKind.Prefix).Select(x => x.Value),
-        Items.Where(x => x.Kind == MaskKind.Prefix).Select(x => x.Value), clipped, report);
+    static readonly string StyleFile = Path.ChangeExtension(FileName, ".display");
+    public static MaskLabels Labels { get; private set; } = new(ReadStyle());
+
+    static readonly string AddressFile = Path.ChangeExtension(FileName, ".ipv4");
+    public static bool MaskIPv4 { get; private set; } = File.Exists(AddressFile);
+
+    static readonly string FieldFile = Path.ChangeExtension(FileName, ".fields");
+    public static bool MaskFields { get; private set; } = File.Exists(FieldFile);
+
+    static readonly string V6File = Path.ChangeExtension(FileName, ".ipv6");
+    public static bool MaskIPv6 { get; private set; } = File.Exists(V6File);
+    internal enum Detection { Fields, IPv4, IPv6 }
+    public static void SetDetection(Detection option, bool enabled)
+    {
+        string file = option switch { Detection.Fields => FieldFile, Detection.IPv6 => V6File, _ => AddressFile };
+        if (enabled)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "enabled");
+        }
+        else File.Delete(file);
+        if (option == Detection.Fields) MaskFields = enabled;
+        else if (option == Detection.IPv6) MaskIPv6 = enabled;
+        else MaskIPv4 = enabled;
+    }
+
+    static MaskLabelMode ReadStyle()
+    {
+        try
+        {
+            return File.ReadAllText(StyleFile).Trim() switch
+            {
+                "Typed" => MaskLabelMode.Typed,
+                "Numbered" => MaskLabelMode.Typed, // Older builds persisted this opt-in.
+                _ => MaskLabelMode.Plain
+            };
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        { return MaskLabelMode.Typed; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return MaskLabelMode.Plain; }
+    }
+
+    public static void SetStyle(MaskLabelMode mode)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StyleFile)!);
+        File.WriteAllText(StyleFile, (mode == MaskLabelMode.Numbered ? MaskLabelMode.Typed : mode).ToString());
+        Labels.SetMode(mode);
+    }
+
+    static readonly MaskLabels OutsideSession = new();
+
+    public static string Filter(string text, bool clipped = false, Action<int>? report = null)
+    {
+        return LiveMask.Filter(text, [],
+            Items.Where(x => x.Kind == MaskKind.Prefix).Select(x => x.Value), clipped, report,
+            !Sharing && Labels.Mode == MaskLabelMode.Numbered ? OutsideSession : Labels, maskIPv4: MaskIPv4, maskFields: MaskFields, matcher: matcher, maskIPv6: MaskIPv6);
+    }
 
     static bool sharing;
     public static bool Sharing
     {
         get => sharing;
-        set { sharing = value; manager?.UpdateLocks(); }
+        set
+        {
+            if (sharing == value) return;
+            sharing = value;
+            Labels.Retire();
+            Labels = new(Labels.Mode);
+            if (value) manager?.UpdateLocks();
+            else
+            {
+                Legacy = false;
+                Release();
+                manager?.DiscardAndClose();
+            }
+        }
     }
     public static bool Managing => manager != null;
     public static event Action? ManagementChanged;
@@ -82,7 +170,7 @@ internal static class Masks
                 var old = JsonSerializer.Deserialize<MaskItem[]>(bytes) ?? throw new InvalidDataException();
                 list = old.Select(i => i with { Kind = MaskKind.Identifier }).ToList();
                 Legacy = list.Count > 0;
-                if (Legacy) MessageBox.Show(owner, "旧版の保存項目は従来どおり DPAPI で保護されています。マスク管理で秘密の値は一時機密または固定機密に変更してください。");
+                if (Legacy) MessageBox.Show(owner, Ui.Get("OlderEntriesStillUseDPAPIIn"));
             }
             else
             {
@@ -96,10 +184,9 @@ internal static class Masks
                         var plain = MaskVault.Open(key, blob);
                         try { list.AddRange(JsonSerializer.Deserialize<MaskItem[]>(plain) ?? throw new InvalidDataException()); }
                         finally { CryptographicOperations.ZeroMemory(plain); }
-                        masterKey = key;
-                        salt = blob.Salt;
+
                     }
-                    catch { CryptographicOperations.ZeroMemory(key); throw; }
+                    finally { CryptographicOperations.ZeroMemory(key); }
                 }
             }
             if (list.Any(x => string.IsNullOrEmpty(x.Value) || !x.Persist || !Enum.IsDefined(x.Kind)))
@@ -111,23 +198,53 @@ internal static class Masks
 
     public static bool Ready(Window owner)
     {
-        try { items ??= Load(owner); VerifyStore(); return true; }
+        try
+        {
+            if (items == null)
+            {
+                try
+                {
+                    items = Load(owner).Select(i => Encode(i) with { Imported = true }).ToList();
+                    if (prefixFile.Load() is { } encrypted)
+                    {
+                        var bytes = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+                        try
+                        {
+                            var prefixes = JsonSerializer.Deserialize<MaskItem[]>(bytes) ?? throw new InvalidDataException();
+                            if (prefixes.Any(i => i.Kind != MaskKind.Prefix || !i.Persist || string.IsNullOrEmpty(i.Value)))
+                                throw new InvalidDataException();
+                            items.AddRange(prefixes);
+                        }
+                        finally { CryptographicOperations.ZeroMemory(bytes); }
+                    }
+                    Reindex();
+                }
+                catch
+                {
+                    Release();
+                    throw;
+                }
+            }
+            VerifyStore();
+            return true;
+        }
         catch (MaskConflict ex) { MessageBox.Show(owner, ex.Message); return false; }
         catch (OperationCanceledException) { return false; }
         catch (Exception)
         {
-            MessageBox.Show(owner, "マスク一覧を開けません。マスターパスワードと Windows ユーザーを確認してください。共有は開始しません。");
+            MessageBox.Show(owner, Ui.Get("CannotOpenMasksCheckTheMaster"));
             return false;
         }
     }
 
     public static void Remember(string value)
     {
-        var item = Items.FirstOrDefault(i => i.Value == value && i.Kind != MaskKind.Prefix);
+        var item = Items.FirstOrDefault(i => Same(i, value));
         if (item == null)
         {
-            item = new(value, "手動マスク", false);
+            item = Encode(new(value, Ui.Get("ManualMask"), false, Manual: true));
             items!.Add(item);
+            Reindex();
         }
         manager?.Reflect(item);
     }
@@ -136,37 +253,19 @@ internal static class Masks
     {
         var list = Items.ToList();
         if (old != null) list.Remove(old);
-        if (entry != null) list.Add(entry);
+        if (old?.Imported == true || entry is { Persist: true, Kind: not MaskKind.Prefix })
+            throw new InvalidOperationException();
+        if (entry != null) list.Add(Encode(entry));
         if (old?.Persist == true || entry?.Persist == true)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
-            SealedMasks? vault = null;
-            var fixedValues = list.Where(x => x.Persist && x.Kind == MaskKind.Secret).ToArray();
-            if (fixedValues.Length > 0)
-            {
-                if (masterKey == null)
-                {
-                    salt = RandomNumberGenerator.GetBytes(16);
-                    masterKey = MaskVault.Derive(PasswordPrompt.Ask(owner,true), salt);
-                }
-                var secret = JsonSerializer.SerializeToUtf8Bytes(fixedValues);
-                try { vault = MaskVault.Seal(masterKey, salt!, secret); }
-                finally { CryptographicOperations.ZeroMemory(secret); }
-            }
-            var standard = list.Where(x => x.Persist && x.Kind is MaskKind.Identifier or MaskKind.Prefix).ToArray();
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new MaskStore(standard, vault));
-            try
-            {
-                storeFile.Save(ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser));
-                if (vault == null && masterKey != null)
-                {
-                    CryptographicOperations.ZeroMemory(masterKey);
-                    masterKey = salt = null;
-                }
-            }
+            VerifyStore();
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(list.Where(i => i.Persist && !i.Imported).ToArray());
+            try { prefixFile.Save(ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser)); }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
         items = list;
+        Reindex();
     }
 
     public static void Open(Window owner)
@@ -196,6 +295,50 @@ public partial class MaskManager : Window
     public MaskManager()
     {
         InitializeComponent();
+        LabelStyle.SelectedIndex = (int)Masks.Labels.Mode;
+        LabelStyle.SelectionChanged += (_,_) =>
+        {
+            int index = LabelStyle.SelectedIndex;
+            if (index < 0 || index == (int)Masks.Labels.Mode) return;
+            if (index == (int)MaskLabelMode.Numbered &&
+                MessageBox.Show(this, Ui.Get("ConfirmIdentifierNumbers"), Ui.Get("MaskLabelStyle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                LabelStyle.SelectedIndex = (int)Masks.Labels.Mode;
+                return;
+            }
+            try { Masks.SetStyle((MaskLabelMode)index); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LabelStyle.SelectedIndex = (int)Masks.Labels.Mode;
+                MessageBox.Show(this, Ui.Get("SaveFailedPreviousSettingsRetained"));
+            }
+        };
+        void BindOption(System.Windows.Controls.CheckBox option, Masks.Detection detection)
+        {
+            bool CurrentValue() => detection switch { Masks.Detection.Fields => Masks.MaskFields, Masks.Detection.IPv6 => Masks.MaskIPv6, _ => Masks.MaskIPv4 };
+            option.IsChecked = CurrentValue();
+            option.Click += (_,_) =>
+            {
+                bool enabled = option.IsChecked == true;
+                if (!enabled && Masks.Sharing &&
+                    MessageBox.Show(this, Ui.Get("ConfirmDisableDetection"), option.Content.ToString(),
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    option.IsChecked = CurrentValue();
+                    return;
+                }
+                try { Masks.SetDetection(detection, enabled); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MessageBox.Show(this, Ui.Get("SaveFailedPreviousSettingsRetained"));
+                }
+                option.IsChecked = CurrentValue();
+            };
+        }
+        BindOption(IPv4Option, Masks.Detection.IPv4);
+        BindOption(IPv6Option, Masks.Detection.IPv6);
+        BindOption(FieldOption, Masks.Detection.Fields);
         Presets.ItemsSource = LiveMask.Defaults;
         Lists.SelectionChanged += (_,_) =>
         {
@@ -222,39 +365,58 @@ public partial class MaskManager : Window
         else mirrored = null;
         UseSelection.IsEnabled = value.Length is > 0 and <= 24000;
         SelectionNote.Text = value.Length switch {
-            0 => "モニターまたは共有クリップボードで対象を選択してください。",
-            > 24000 => "選択範囲を24,000文字以内にしてください。",
-            _ when available => $"選択中   ••••••  ({value.Length:N0} 文字)    対象文字列に反映しました",
-            _ => $"選択中   ••••••  ({value.Length:N0} 文字)    「入力欄へ」で切り替え"
+            0 => Ui.Get("SelectTextInTheMonitorOr"),
+            > 24000 => Ui.Get("SelectUpToCharacters"),
+            _ when available => Ui.Get("SelectedNCharactersAppliedToTarget", value.Length),
+            _ => Ui.Get("SelectedNCharactersChooseUseSelection", value.Length)
         };
     }
 
     void CopySelection(object sender, RoutedEventArgs e)
     {
         if (selection.Length is 0 or > 24000) return;
-        var found = Masks.Items.FirstOrDefault(x => x.Value == selection && x.Kind != MaskKind.Prefix);
+        var found = Masks.Items.FirstOrDefault(x => Masks.Same(x, selection));
         if (found != null) { Reflect(found); return; }
         if (Current == null && (Note.Text.Length > 0 || Hidden.Password.Length > 0 && Hidden.Password != mirrored) &&
-            MessageBox.Show(this, "編集中の入力を選択内容に入れ替えますか？", "マスク管理",
+            MessageBox.Show(this, Ui.Get("ReplaceYourCurrentInputWithThe"), Ui.Get("MasksAlt"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         NewItem(sender, e);
         Hidden.Password = selection;
         Note.Focus();
-        Message.Text = "選択内容を取り込みました。メモを入力し「登録」を押してください。";
+        Message.Text = Ui.Get("SelectionImportedAddANoteAnd");
     }
 
     internal void Reflect(MaskItem item)
     {
+        if (Masks.Same(item, selection)) { selection = ""; UseSelection.IsEnabled = false; }
+        if (Masks.Same(item, Hidden.Password) || Masks.Same(item, VisibleValue.Text))
+        {
+            VisibleValue.Clear();
+            Hidden.Clear();
+            mirrored = null;
+            Reveal.IsChecked = false;
+        }
         Lists.SelectedIndex = 1;
         ItemsList.Items.Refresh();
         // Preserve unrelated edits while the live monitor updates the list.
         if (Current == null && Note.Text.Length == 0 && (Hidden.Password.Length == 0 || Hidden.Password == mirrored) && VisibleValue.Text.Length == 0)
             ItemsList.SelectedItem = item;
         ItemsList.ScrollIntoView(item);
-        Message.Text = "手動マスクを一覧に反映しました。";
+        Message.Text = Ui.Get("ManualMaskAddedToTheList");
     }
 
     private void CloseManager(object sender, RoutedEventArgs args) => Close();
+
+    internal void DiscardAndClose()
+    {
+        selection = "";
+        mirrored = null;
+        ItemsList.ItemsSource = null;
+        VisibleValue.Clear();
+        Hidden.Clear();
+        Note.Clear();
+        Close();
+    }
 
     void LoadItem()
     {
@@ -272,23 +434,26 @@ public partial class MaskManager : Window
     internal void UpdateLocks()
     {
         var item = Current;
-        Category.IsEnabled = item == null || !Masks.Sharing;
-        Apply.Content = item == null ? "登録" : "更新";
-        InsertRegistered.IsEnabled = item != null && item.Kind != MaskKind.Prefix;
-        Remove.IsEnabled = item != null && !Masks.Sharing;
-        bool locked = item != null && Masks.Sharing;
+        Category.IsEnabled = item == null;
+        Apply.Content = item == null ? Ui.Get("Register") : Ui.Get("Update");
+        Apply.IsEnabled = item?.Imported != true;
+        Remove.IsEnabled = item != null && !item.Imported && !Masks.Sharing;
+        bool locked = item != null;
+        Reveal.IsEnabled = !locked;
+        Note.IsReadOnly = item?.Imported == true;
+        Persist.IsEnabled = !locked && Category.SelectedIndex == (int)MaskKind.Prefix;
         Hidden.IsEnabled = !locked;
         VisibleValue.IsReadOnly = locked;
-        Message.Text = Masks.Sharing ? "共有中は追加とメモ・保存期間の変更ができます。削除や文字列の変更は共有停止後に行ってください。" : "手動でマスクした値は、初期設定でアプリ終了まで保持します。";
+        Message.Text = Masks.Sharing ? Ui.Get("WhileSharingYouCanAddMasks") : Ui.Get("ManualMasksAreKeptUntilExit");
     }
-    void InsertValue(object sender, RoutedEventArgs e)
-    {
-        if (Current is { Kind: not MaskKind.Prefix } item && Owner is MainWindow shell)
-            shell.InsertIntoShell(this, item.Value, true);
-    }
-
     void SelectItem(object sender, RoutedEventArgs e) => LoadItem();
-    void NewItem(object sender, RoutedEventArgs e) { Lists.SelectedIndex = 1; ItemsList.SelectedIndex = -1; LoadItem(); }
+    void NewItem(object sender, RoutedEventArgs e)
+    {
+        Lists.SelectedIndex = 1;
+        ItemsList.SelectedIndex = -1;
+        LoadItem();
+        Hidden.Focus();
+    }
     void ShowValue(object sender, RoutedEventArgs e)
     {
         VisibleValue.Text = Hidden.Password;
@@ -306,39 +471,41 @@ public partial class MaskManager : Window
     {
         try { Masks.Replace(this, Current, entry); }
         catch (MaskConflict ex) { Message.Text = ex.Message; return; }
-        catch (OperationCanceledException) { Message.Text = "保存をキャンセルしました。"; return; }
-        catch (Exception) { Message.Text = "保存できませんでした。以前の設定を維持します。"; return; }
+        catch (OperationCanceledException) { Message.Text = Ui.Get("SaveCanceled"); return; }
+        catch (Exception) { Message.Text = Ui.Get("SaveFailedPreviousSettingsRetained"); return; }
+        selection = ""; mirrored = null; UseSelection.IsEnabled = false;
         ItemsList.ItemsSource = Masks.Items;
         NewItem(this, new RoutedEventArgs());
-        Message.Text = entry == null ? "削除しました。" : "登録内容を反映しました。";
+        Message.Text = entry == null ? Ui.Get("Deleted") : Ui.Get("ChangesApplied");
     }
     void KindChanged(object sender, RoutedEventArgs e)
     {
         if (Persist == null) return;
         var kind = (MaskKind)Category.SelectedIndex;
-        Persist.IsEnabled = kind != MaskKind.Temporary;
+        Persist.IsEnabled = kind == MaskKind.Prefix && Current == null;
         Persist.IsChecked = false;
-        Persist.Content = kind switch {
-            MaskKind.Temporary => "一時機密はメモリのみ",
-            MaskKind.Secret => "次回も使う（マスターパスワード＋Windows 暗号化）",
-            _ => "次回も使う（Windows 暗号化・秘密の値は入力しないでください）"
-        };
+        Persist.Content = kind == MaskKind.Prefix ? Ui.Get("KeepForNextTimeWindowsEncryption") : Ui.Get("HmacSession");
     }
 
     void Save(object sender, RoutedEventArgs e)
     {
         var value = Reveal.IsChecked == true ? VisibleValue.Text : Hidden.Password;
-        if (Masks.Sharing && Current != null) value = Current.Value;
-        if (value.Length == 0 || Masks.Items.Any(i => i != Current && i.Value == value && (i.Kind == MaskKind.Prefix) == (Category.SelectedIndex == (int)MaskKind.Prefix)))
-        { Message.Text = "空欄または登録済みの文字列です。"; return; }
+        if (Current is { } existing)
+        {
+            if (!existing.Imported) Commit(existing with { Note = Note.Text });
+            return;
+        }
         var kind = (MaskKind)Category.SelectedIndex;
+        if (value.Length == 0 || Masks.Items.Any(i => kind == MaskKind.Prefix ?
+            i.Kind == MaskKind.Prefix && i.Value == value : Masks.Same(i,value)))
+        { Message.Text = Ui.Get("EnterANonEmptyValueThat"); return; }
         if (kind == MaskKind.Prefix && (string.IsNullOrWhiteSpace(value) || value.Length > 128 || value.Any(char.IsControl)))
-        { Message.Text = "開始文字列は改行を含めず128文字以内で入力してください。"; return; }
-        Commit(new(value, Note.Text, kind != MaskKind.Temporary && Persist.IsChecked == true, kind));
+        { Message.Text = Ui.Get("EnterASingleLinePrefixOf"); return; }
+        Commit(new(value, Note.Text, kind == MaskKind.Prefix && Persist.IsChecked == true, kind));
     }
     void Delete(object sender, RoutedEventArgs e)
     {
-        if (!Masks.Sharing && Current != null && MessageBox.Show(this, "この登録を削除しますか？", "マスク管理",
+        if (!Masks.Sharing && Current != null && MessageBox.Show(this, Ui.Get("DeleteThisEntry"), Ui.Get("MasksAlt"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) Commit(null);
     }
 }

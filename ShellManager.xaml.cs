@@ -61,11 +61,11 @@ public partial class ShellManager : Window
         Resolved.Text = item?.ResolveLaunch()?.Exe ?? "";
         Arguments.Text = item?.Arguments ?? "";
         Remove.IsEnabled = item != null;
-        Save.Content = item == null ? "追加" : "更新";
+        Save.Content = item == null ? Ui.Get("Add") : Ui.Get("Update");
         Notice.Text = item != null && Resolved.Text.Length == 0
-            ? "実行ファイルまたは作業先を確認してください。"
+            ? Ui.Get("CheckTheExecutableOrWorkingDirectory")
             : item != null && !string.Equals(item.Exe, Resolved.Text, StringComparison.OrdinalIgnoreCase)
-                ? "登録時のパスと異なります。以前のパス  " + item.Exe : "";
+                ? Ui.Get("PathChangedPreviousPath") + item.Exe : "";
     }
 
     void SelectProfile(object sender, SelectionChangedEventArgs e) => Populate();
@@ -79,7 +79,7 @@ public partial class ShellManager : Window
 
     void Browse(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFileDialog { Filter = "実行ファイル (*.exe)|*.exe" };
+        var picker = new OpenFileDialog { Filter = Ui.Get("ExecutablesExeExe") };
         if (picker.ShowDialog(this) != true) return;
         Executable.Text = picker.FileName;
         if (string.IsNullOrWhiteSpace(LabelBox.Text)) LabelBox.Text = Path.GetFileNameWithoutExtension(picker.FileName);
@@ -105,15 +105,15 @@ public partial class ShellManager : Window
         var folder = ShellProfile.DirectoryFor(Folder.Text);
         if (Resolved.Text.Length == 0)
         {
-            Notice.Text = "実行ファイルが見つかりません。絶対パスまたは PATH 上の .exe 名を指定してください。";
+            Notice.Text = Ui.Get("ExecutableNotFoundEnterAnAbsolute");
             return false;
         }
         if (folder == null && !string.IsNullOrWhiteSpace(Folder.Text))
         {
-            Notice.Text = "作業ディレクトリの絶対パスを確認してください。";
+            Notice.Text = Ui.Get("CheckTheAbsolutePathOfThe");
             return false;
         }
-        Notice.Text = "検出成功 • 作業先  " + (folder ?? "アプリから継承");
+        Notice.Text = Ui.Get("FoundWorkingDirectory") + (folder ?? Ui.Get("InheritFromApp"));
         return true;
     }
 
@@ -124,16 +124,16 @@ public partial class ShellManager : Window
             LabelBox.Text.Trim(), Resolved.Text, Arguments.Text.Trim(), Executable.Text.Trim(), Folder.Text.Trim());
         if (!profile.ValidManual() || !File.Exists(profile.Exe))
         {
-            Notice.Text = "表示名と、存在する .exe の絶対パスを指定してください。改行や制御文字は使用できません。";
+            Notice.Text = Ui.Get("EnterADisplayNameAndAn");
             return;
         }
         if (items.Any(p => p.Id != profile.Id && StringComparer.OrdinalIgnoreCase.Equals(p.Name, profile.Name)))
         {
-            Notice.Text = "別の表示名を指定してください。";
+            Notice.Text = Ui.Get("ChooseAnotherDisplayName");
             return;
         }
-        if (MessageBox.Show(this, $"この実行先を登録しますか？\n{profile.Exe}\n既定に設定した場合は次回から自動起動します。",
-            "起動先の確認", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, Ui.Get("RegisterThisExecutableIfSetAs", profile.Exe),
+            Ui.Get("ConfirmExecutable"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         var next = items.ToList();
         if (Current == null) next.Add(profile);
         else next[Profiles.SelectedIndex] = profile;
@@ -142,20 +142,20 @@ public partial class ShellManager : Window
 
     void DeleteProfile(object sender, RoutedEventArgs e)
     {
-        if (Current is not { } item || MessageBox.Show(this, $"「{item.Name}」の登録を削除しますか？実行ファイルは残ります。",
-            "登録の削除", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (Current is not { } item || MessageBox.Show(this, Ui.Get("RemoveFromTheListTheExecutable", item.Name),
+            Ui.Get("RemoveEntry"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Commit(items.Where(p => p.Id != item.Id).ToList(), null);
     }
 
     void Commit(List<ShellProfile> next, ShellProfile? selected)
     {
         try { ManualShells.Store(next); }
-        catch (Exception) { Notice.Text = "保存できません。保存先の権限と空き容量を確認してください。"; return; }
+        catch (Exception) { Notice.Text = Ui.Get("CannotSaveCheckFolderPermissionsAnd"); return; }
         items = next;
         SavedId = selected?.Id;
         Profiles.ItemsSource = items;
         Profiles.SelectedItem = selected;
         Populate();
-        Notice.Text = selected == null ? "登録を削除しました。" : "保存しました。閉じてからメイン画面で起動できます。";
+        Notice.Text = selected == null ? Ui.Get("EntryRemoved") : Ui.Get("SavedCloseThisDialogToLaunch");
     }
 }

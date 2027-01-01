@@ -8,15 +8,15 @@ namespace KinakoShell;
 internal sealed partial class LivePanels
 {
     static readonly Brush Light = Brushes.AliceBlue;
-    readonly Window access = Panel("KinakoShell  |  認証情報", 580, 520);
-    readonly Window viewers = Panel("KinakoShell  |  閲覧者管理", 1154, 580);
+    readonly Window access = Panel(Ui.Get("KinakoShellCredentials"), 580, 520);
+    readonly Window viewers = Panel(Ui.Get("KinakoShellViewers"), 1154, 580);
 
-    readonly Window monitor = Panel("KinakoShell  |  ライブモニター", 840, 620);
+    readonly Window monitor = Panel(Ui.Get("KinakoShellLiveMonitor"), 940, 620);
     readonly TextBox key = Field();
-    readonly TextBlock timeStatus = Label("終了予定を取得中…");
+    readonly TextBlock timeStatus = Label(Ui.Get("GettingEndTime"));
     readonly TextBlock timeNote = Label("");
     readonly TextBox remaining = new() { Width = 84, MaxLength = 4, Padding = new Thickness(6) };
-    readonly Button applyTime = new() { Content = "残り時間を変更" };
+    readonly Button applyTime = new() { Content = Ui.Get("SetTimeLeft") };
     public event Action<int>? TimeRequested;
 
     public void TimeResult(string message)
@@ -26,45 +26,45 @@ internal sealed partial class LivePanels
     }
     readonly TextBox output = Field();
     readonly TextBox annotated = Field();
-    readonly CheckBox showMarks = Option("制御文字を表示", false);
+    readonly CheckBox showMarks = Option(Ui.Get("ShowControls"), false);
 
-    readonly CheckBox follow = Option("末尾を追う", true);
-    readonly TextBlock update = Label("最初の更新を待っています");
+    readonly CheckBox follow = Option(Ui.Get("FollowOutput"), true);
+    readonly TextBlock update = Label(Ui.Get("WaitingForFirstUpdate"));
     readonly TextBlock mode = Label("");
-    readonly TextBlock logState = Label("ログ保存オフ");
+    readonly TextBlock logState = Label(Ui.Get("LoggingOff"));
     public event Action<string,int>? MaskAudit;
     public void ShowLog(bool events, bool masked, bool raw)
     {
         if (!events && !masked) return;
-        logState.Text = "ログ保存中　" + string.Join(" / ", new[] {
-            masked ? "マスク済み公開画面" : null, events ? "セッション記録" : null,
-            raw ? "未加工出力あり" : null }.Where(x => x != null));
+        logState.Text = Ui.Get("Logging") + string.Join(" / ", new[] {
+            masked ? Ui.Get("MaskedSharedScreen") : null, events ? Ui.Get("SessionEvents") : null,
+            raw ? Ui.Get("IncludesRawOutput") : null }.Where(x => x != null));
         logState.Foreground = raw ? Brushes.LightPink : Brushes.LightSkyBlue;
     }
     public void LogError()
     {
-        logState.Text = "ログ保存失敗 • 記録停止";
+        logState.Text = Ui.Get("LoggingFailedRecordingStopped");
         logState.Foreground = Brushes.LightPink;
     }
     readonly TextBlock stats = Label("");
     readonly Button toggle = new();
-    readonly Button restoreDraft = new() { Content = "原文に戻して編集", ToolTip = "自動マスク前の下書きを手元だけに表示します" };
+    readonly Button restoreDraft = new() { Content = Ui.Get("EditOriginal"), ToolTip = Ui.Get("ShowTheUnmaskedDraftLocally") };
     string? originalDraft;
     int draftCount;
     string? nextOriginal;
     int nextCount;
-    readonly Button edit = new() { Content = "固定して編集" };
-    readonly Button mask = new() { Content = "選択と同じ文字列をマスク" };
-    readonly Button publish = new() { Content = "編集内容を公開" };
+    readonly Button edit = new() { Content = Ui.Get("FreezeAndEdit") };
+    readonly Button mask = new() { Content = Ui.Get("MaskAllMatches") };
+    readonly Button publish = new() { Content = Ui.Get("PublishEdits") };
     public event Action? DraftDiscarded;
     readonly Button discard = new()
     {
-        Content = "今回の記録範囲を公開しない",
-        ToolTip = "モニターの履歴、編集中の内容と保留分を破棄し、閲覧禁止で取得を再開します。保存済みのログは残ります。"
+        Content = Ui.Get("DiscardCapture"),
+        ToolTip = Ui.Get("DiscardMonitorHistoryEditsAndPending")
     };
-    readonly Button hold = new() { Content = "閲覧禁止に戻す" };
+    readonly Button hold = new() { Content = Ui.Get("MakePrivate") };
     readonly Action clear;
-    readonly Action<string> indicate;
+    readonly Action<AccessMode> indicate;
     bool editing;
     bool pending = true;
     bool review;
@@ -114,13 +114,13 @@ internal sealed partial class LivePanels
 
     static CheckBox Pin(Window window)
     {
-        var pin = Option("最前面", false);
+        var pin = Option(Ui.Get("AlwaysOnTop"), false);
         pin.Checked += (_,_) => window.Topmost = true;
         pin.Unchecked += (_,_) => window.Topmost = false;
         return pin;
     }
 
-    public LivePanels(string host, int readPort, int writePort, string id, bool local, Action stop, bool reviewMode, Action clearBuffer, Action<string> showMode, Func<LiveReceiver.Decision,Task<bool>> manage)
+    public LivePanels(string host, int readPort, int writePort, string id, bool local, Action stop, bool reviewMode, Action clearBuffer, Action<AccessMode> showMode, Func<LiveReceiver.Decision,Task<bool>> manage)
     {
         sessionId = id;
         review = reviewMode;
@@ -129,23 +129,23 @@ internal sealed partial class LivePanels
         var details = new StackPanel { Margin = new Thickness(16) };
         var url = Field();
         url.Text = $"https://{host}:{readPort}/tail\r\nhttps://{host}:{readPort}/events";
-        details.Children.Add(Label("GET   /   随時取得・SSE 配信"));
+        details.Children.Add(Label(Ui.Get("GETOnDemandAndSSE")));
         details.Children.Add(url);
-        if (!local) details.Children.Add(Label($"配信者用 HTTPS ポート {writePort}（Windows 専用）"));
+        if (!local) details.Children.Add(Label(Ui.Get("PublisherHTTPSPortWindowsOnly", writePort)));
         var options = new StackPanel { Orientation = Orientation.Horizontal };
 
         options.Children.Add(Pin(access));
         details.Children.Add(options);
-        details.Children.Add(Label("セッション ID（閲覧ツールが自動取得）"));
+        details.Children.Add(Label(Ui.Get("SessionIDRetrievedByViewer")));
         key.Text = sessionId;
         details.Children.Add(key);
-        details.Children.Add(Label("閲覧には鍵の登録と今回の承認が必要です。秘密鍵は VM 内で管理してください。"));
+        details.Children.Add(Label(Ui.Get("ViewersNeedARegisteredKeyAnd")));
         details.Children.Add(new Separator { Margin = new Thickness(0,10,0,4) });
         details.Children.Add(timeStatus);
-        details.Children.Add(Label("変更時点からの残り時間を指定します（1～1440分）。"));
+        details.Children.Add(Label(Ui.Get("SetTheTimeRemainingFromNow")));
         var timing = new WrapPanel();
         timing.Children.Add(remaining);
-        timing.Children.Add(Label(" 分  "));
+        timing.Children.Add(Label(Ui.Get("Min")));
         timing.Children.Add(applyTime);
         details.Children.Add(timing);
         details.Children.Add(timeNote);
@@ -154,19 +154,19 @@ internal sealed partial class LivePanels
             if (finished) return;
             if (!int.TryParse(remaining.Text, out int value) || !LiveReceiver.ValidMinutes(value, replace: true))
             {
-                timeNote.Text = "1～1440の整数を入力してください。";
+                timeNote.Text = Ui.Get("EnterAnIntegerFromTo");
                 remaining.Focus();
                 return;
             }
             remaining.IsEnabled = applyTime.IsEnabled = false;
-            timeNote.Text = "変更中…";
+            timeNote.Text = Ui.Get("Updating");
             TimeRequested?.Invoke(value);
         };
         access.Content = new ScrollViewer { Content = details, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         var body = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
-        header.Children.Add(Label(local ? "Windows 内蔵" : "Ubuntu"));
+        header.Children.Add(Label(local ? Ui.Get("BuiltInWindows") : "Ubuntu"));
         mode.FontSize = 16;
         mode.FontWeight = FontWeights.SemiBold;
         header.Children.Add(new Border
@@ -177,9 +177,9 @@ internal sealed partial class LivePanels
         header.Children.Add(stats);
         header.Children.Add(logState);
         var tools = new WrapPanel();
-        var undo = new Button { Content = "元に戻す", Command = System.Windows.Input.ApplicationCommands.Undo, CommandTarget = output };
+        var undo = new Button { Content = Ui.Get("Undo"), Command = System.Windows.Input.ApplicationCommands.Undo, CommandTarget = output };
         foreach (var button in new[] { toggle, protect, edit, restoreDraft, mask, undo, publish, hold, discard }) tools.Children.Add(button);
-        var rules = new Button { Content = "マスク管理…" };
+        var rules = new Button { Content = Ui.Get("Masks") };
         rules.Click += (_,_) => Masks.Open(monitor);
         tools.Children.Add(rules);
         showMarks.Checked += (_,_) => undo.Visibility = Visibility.Collapsed;
@@ -196,8 +196,8 @@ internal sealed partial class LivePanels
         protect.Click += (_,_) =>
         {
             if (protection == "hold" && MessageBox.Show(monitor,
-                "入力や検索を終了しましたか？保護中の画面を破棄し、今後の出力からモニターを更新します。",
-                "入力保護の解除", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                Ui.Get("FinishedTypingOrSearchingDiscardThe"),
+                Ui.Get("ReleaseInputProtection"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (!finished && Full) Protect?.Invoke(protection == "hold" ? "liveResume" : "liveHold");
         };
@@ -241,12 +241,12 @@ internal sealed partial class LivePanels
             var value = output.Text;
             if (string.IsNullOrWhiteSpace(value) || value.Length > 24000)
             {
-                MessageBox.Show(monitor, "空欄を避け、24,000文字以内に編集してください。");
+                MessageBox.Show(monitor, Ui.Get("EnterToCharacters"));
                 return;
             }
             if (!Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
-            if (MessageBox.Show(monitor, "閲覧禁止に戻すか配信を終了するまで表示中の全文を公開します。秘密情報と同じ値の再出現箇所をすべて確認しましたか？",
-                "随時確認", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || finished || Masks.Managing) return;
+            if (MessageBox.Show(monitor, Ui.Get("EveryoneApprovedCanSeeThisEntire"),
+                Ui.Get("Review"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || finished || Masks.Managing) return;
             if (value != output.Text || !Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
             history = approved = value;
             editing = false;
@@ -263,11 +263,11 @@ internal sealed partial class LivePanels
         var actions = new WrapPanel();
         actions.Children.Add(follow);
         actions.Children.Add(showMarks);
-        showMarks.ToolTip = "改行・タブ・ESC などを記号で確認します。送信内容は変わりません。";
+        showMarks.ToolTip = Ui.Get("ShowLineBreaksTabsAndESC");
         showMarks.Checked += (_,_) => SwitchMarks();
         showMarks.Unchecked += (_,_) => SwitchMarks();
         actions.Children.Add(Pin(monitor));
-        var show = new Button { Content = "認証情報" };
+        var show = new Button { Content = Ui.Get("Credentials") };
         show.Click += (_,_) => { access.Show(); access.WindowState = WindowState.Normal; access.Activate(); };
         actions.Children.Add(show);
         var openViewers = requests;
@@ -276,7 +276,7 @@ internal sealed partial class LivePanels
         SetupManager(manage, local ? "http://127.0.0.1:18741/tail" : $"https://{host}:{readPort}/tail");
         var end = new Wpf.Ui.Controls.Button
         {
-            Content = "共有停止", Appearance = Wpf.Ui.Controls.ControlAppearance.Danger,
+            Content = Ui.Get("StopSharing"), Appearance = Wpf.Ui.Controls.ControlAppearance.Danger,
             Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ShareScreenStop20 }
         };
         end.Click += (_,_) => stop();
@@ -367,8 +367,8 @@ internal sealed partial class LivePanels
     public void SwitchMode(Window owner)
     {
         if (finished || pending || Masks.Managing) return;
-        if (review && MessageBox.Show(owner, "未公開の履歴を破棄し、登録済み文字列を自動マスクして今後の出力を配信しますか？",
-            "フルライブに切り替え", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (review && MessageBox.Show(owner, Ui.Get("DiscardUnpublishedHistoryAndStreamFuture"),
+            Ui.Get("SwitchToLive"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (finished || pending || Masks.Managing) return;
         history = "";
         review = !review;
@@ -397,19 +397,19 @@ internal sealed partial class LivePanels
     {
         bool frozen = Full && protection != "";
         protect.Visibility = Full ? Visibility.Visible : Visibility.Collapsed;
-        protect.Content = protection == "hold" ? "保護解除" : "保護を固定";
+        protect.Content = protection == "hold" ? Ui.Get("Release") : Ui.Get("HoldProtection");
         protect.IsEnabled = !pending;
-        mode.Text = pending ? "切り替え中 • 完了まで機密操作をお待ちください" :
-            frozen ? (protection == "hold" ? "入力保護中 • 手動解除まで公開画面を固定" : "入力保護中 • Enter 後の改行まで公開画面を固定") :
-            !review ? $"● フルライブ • 組み込みマスク＋登録 {Masks.Items.Count} 件" :
-            approved != null ? "● 確定文のみ公開中 • 閲覧禁止に戻すまで維持" :
-            editing ? (showMarks.IsChecked == true ? "閲覧禁止 • 確認中（制御文字の表示をオフにすると編集に戻ります）" : "閲覧禁止 • 編集中（公開前に全文を確認してください）") : "閲覧禁止 • 手元のみ表示中";
-        indicate(pending ? "切替中" : frozen ? "入力保護中" : !review ? "フルライブ" : approved == null ? "閲覧禁止" : "確定文のみ");
+        mode.Text = pending ? Ui.Get("SwitchingWaitBeforeHandlingSensitiveData") :
+            frozen ? (protection == "hold" ? Ui.Get("InputProtectedScreenFrozenUntilReleased") : Ui.Get("InputProtectedFrozenUntilTheLine")) :
+            !review ? Ui.Get("LiveBuiltInMasksAndCustom", Masks.Items.Count) :
+            approved != null ? Ui.Get("ReviewedSnapshotVisibleUntilYouMake") :
+            editing ? (showMarks.IsChecked == true ? Ui.Get("PrivateReviewingHideControlCharactersTo") : Ui.Get("PrivateEditingCheckAllTextBefore")) : Ui.Get("PrivateLocalPreviewOnly");
+        indicate(pending ? AccessMode.Switching : frozen ? AccessMode.Protected : !review ? AccessMode.Live : approved == null ? AccessMode.Blocked : AccessMode.Reviewed);
         mode.Foreground = pending || frozen ? Brushes.Wheat : !review ? Brushes.LightPink :
             approved != null ? Brushes.LightSkyBlue : Brushes.Aquamarine;
-        toggle.Content = review ? "フルライブへ" : "随時確認へ";
-        if (Masks.Managing && !pending && showMarks.IsChecked != true) mode.Text = "閲覧禁止 • マスク管理中   " +
-            (editing ? "編集中" : "対象を選択してマスクできます");
+        toggle.Content = review ? Ui.Get("GoLive") : Ui.Get("ReviewMode");
+        if (Masks.Managing && !pending && showMarks.IsChecked != true) mode.Text = Ui.Get("PrivateManagingMasks") +
+            (editing ? Ui.Get("Editing") : Ui.Get("SelectTextToMask"));
         toggle.IsEnabled = !pending && !Masks.Managing;
         ModeChanged?.Invoke((string)toggle.Content, toggle.IsEnabled);
         restoreDraft.Visibility = review && !editing && approved == null && originalDraft != null
@@ -422,7 +422,7 @@ internal sealed partial class LivePanels
         discard.Visibility = review ? Visibility.Visible : Visibility.Collapsed;
         discard.IsEnabled = review && !pending;
         hold.IsEnabled = review && !pending && approved != null;
-        hold.Content = "閲覧禁止に戻す";
+        hold.Content = Ui.Get("MakePrivate");
     }
 
     public string Snapshot(string raw, bool clipped)
@@ -449,17 +449,17 @@ internal sealed partial class LivePanels
     // Modeless so that publishing, chat and the receiver lease continue while waiting.
     public Window ShowReminder(int minutes, Action extend)
     {
-        var dialog = Panel("KinakoShell  |  配信終了のお知らせ", 460, 190);
+        var dialog = Panel(Ui.Get("KinakoShellSharingEndsSoon"), 460, 190);
         dialog.MinHeight = 0;
         dialog.SizeToContent = SizeToContent.Height;
         dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         dialog.Topmost = true;
         var body = new StackPanel { Margin = new Thickness(20) };
-        body.Children.Add(Label("配信終了まで残り5分以内です。"));
-        body.Children.Add(Label("操作しなければ予定時刻に共有を終了します。"));
+        body.Children.Add(Label(Ui.Get("FiveMinutesOrLessRemain")));
+        body.Children.Add(Label(Ui.Get("SharingWillStopOnScheduleUnless")));
         var buttons = new WrapPanel { Margin = new Thickness(0,14,0,0) };
-        var yes = new Button { Content = minutes + "分延長" };
-        var no = new Button { Content = "予定どおり終了" };
+        var yes = new Button { Content = minutes + Ui.Get("MinMore") };
+        var no = new Button { Content = Ui.Get("EndOnSchedule") };
         yes.Click += (_,_) => { if (!finished) extend(); dialog.Close(); };
         no.Click += (_,_) => dialog.Close();
         buttons.Children.Add(no);
@@ -473,26 +473,26 @@ internal sealed partial class LivePanels
     public void Accepted(string value, LiveReceiver.Activity activity)
     {
         if (finished) return;
-        var last = activity.LastRead?.ToLocalTime().ToString("HH:mm:ss") ?? "未取得";
-        timeStatus.Text = $"残り {activity.Seconds / 60}分 {activity.Seconds % 60:00}秒    終了予定 {DateTime.Now.AddSeconds(activity.Seconds):MM/dd HH:mm:ss}";
+        var last = activity.LastRead?.ToLocalTime().ToString("HH:mm:ss") ?? Ui.Get("Never");
+        timeStatus.Text = Ui.Get("MinSLeftEndsMMDd", activity.Seconds / 60, activity.Seconds % 60, DateTime.Now.AddSeconds(activity.Seconds));
         UpdateRoster(activity);
         if (review && approved != null && activity.ReviewClosed)
         {
             ResetView();
             return;
         }
-        stats.Text = $"SSE 接続 {activity.Streams}    累計取得 {activity.Reads}    最終取得 {last}    残り {activity.Seconds/60:00}:{activity.Seconds%60:00}";
+        stats.Text = Ui.Get("SSEReadsLastLeft", activity.Streams, activity.Reads, last, activity.Seconds/60, activity.Seconds%60);
         pending = false;
         Refresh();
         if (editing || approved != null)
         {
-            update.Text = $"固定中 • 新しい出力は非公開    {output.Text.Length:N0} / 24,000";
-            if (editing) update.Text += $"    固定時の自動マスク {draftCount} 件";
+            update.Text = Ui.Get("FrozenNewOutputPrivateN", output.Text.Length);
+            if (editing) update.Text += Ui.Get("AutoMaskedOnFreeze", draftCount);
             return;
         }
         if (Masks.Managing && showMarks.IsChecked != true && (output.SelectionLength > 0 || output.IsMouseCaptureWithin))
         {
-            update.Text = "範囲選択中 • 選択解除で表示を更新します";
+            update.Text = Ui.Get("SelectionActiveClearItToResume");
             return;
         }
         if (review)
@@ -528,8 +528,8 @@ internal sealed partial class LivePanels
     void Display(string value)
     {
         if (finished) return;
-        update.Text = $"最終更新 {DateTime.Now:HH:mm:ss}    {value.Length:N0} / 24,000";
-        if (review) update.Text += $"    自動マスク {draftCount} 件";
+        update.Text = Ui.Get("UpdatedHHMmSsN", DateTime.Now, value.Length);
+        if (review) update.Text += Ui.Get("AutoMasked", draftCount);
         if (previous == value) return;
         previous = value;
         var offset = CurrentView.VerticalOffset;

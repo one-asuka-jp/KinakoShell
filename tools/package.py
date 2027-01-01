@@ -1,4 +1,4 @@
-"""Package the framework-dependent 0.4.1 builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.4.2 Windows and 0.4.1 Receiver builds. See PACKAGING.md."""
 import hashlib
 import sys
 from pathlib import Path
@@ -37,9 +37,9 @@ def package(name, entries):
 
 viewer = files(root, "LICENSE CHANGELOG.md ARCHITECTURE.md viewer.py AI-SETUP.md AI-PROMPT.md SECURITY.md AUTH.md CHAT.md")
 receiver = {**viewer, **files(root, "RECEIVER-SETUP.md LIVE.md MASKS.md setup_serve.py PORTS.md"),
-            **files(recv, "Receiver.dll Receiver.deps.json Receiver.runtimeconfig.json")}
+            **files(recv, "Receiver.dll Receiver.deps.json Receiver.runtimeconfig.json ja/Receiver.resources.dll")}
 windows = files(win, """
-KinakoShell.exe KinakoShell.dll KinakoShell.deps.json KinakoShell.runtimeconfig.json
+KinakoShell.exe KinakoShell.dll KinakoShell.deps.json KinakoShell.runtimeconfig.json ja/KinakoShell.resources.dll
 Wpf.Ui.Abstractions.dll Wpf.Ui.dll Microsoft.Web.WebView2.Core.dll
 Microsoft.Web.WebView2.WinForms.dll Microsoft.Web.WebView2.Wpf.dll
 WebView2Loader.dll runtimes/win-x64/native/WebView2Loader.dll
@@ -56,7 +56,7 @@ windows.update(viewer)
 out.mkdir(parents=True, exist_ok=False)
 windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)
 windows["Viewer/KinakoViewer.zip"] = package("KinakoViewer.zip", viewer)
-package("KinakoShell-0.4.1-beta-win-x64.zip", windows)
+package("KinakoShell-0.4.2-beta-win-x64.zip", windows)
 with (out / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as manifest:
     for path in sorted(out.glob("*.zip")):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=manifest)

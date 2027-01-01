@@ -8,8 +8,8 @@ namespace KinakoShell;
 internal sealed partial class LivePanels
 {
     readonly ListView roster = new() { SelectionMode = SelectionMode.Single };
-    readonly TextBlock summary = Label("閲覧要求を待っています");
-    readonly TextBlock detail = Label("行を選択して鍵を照合してください。");
+    readonly TextBlock summary = Label(Ui.Get("WaitingForViewerRequests"));
+    readonly TextBlock detail = Label(Ui.Get("SelectARowToVerifyThe"));
     readonly TextBox alias = new()
     {
         BorderThickness = new Thickness(1),
@@ -17,7 +17,7 @@ internal sealed partial class LivePanels
         IsReadOnly = true, IsUndoEnabled = false, VerticalContentAlignment = VerticalAlignment.Center
     };
     readonly TextBlock result = Label("");
-    readonly Button requests = new() { Content = "閲覧者管理" };
+    readonly Button requests = new() { Content = Ui.Get("Viewers") };
     LiveReceiver.Viewer? selected;
     bool refreshing, managing;
     record Row(string Code, string State, string Name, string Label, string Address, string Requested, string Approved, string Last,
@@ -25,8 +25,8 @@ internal sealed partial class LivePanels
 
     static string StateName(string state) => state switch
     {
-        "unknown" => "登録待ち", "pending" => "承認待ち", "approved" => "許可", "rejected" => "拒否",
-        "banned" => "禁止", "revoked" => "失効", _ => "不明"
+        "unknown" => Ui.Get("Unregistered"), "pending" => Ui.Get("Pending"), "approved" => Ui.Get("Approved"), "rejected" => Ui.Get("Denied"),
+        "banned" => Ui.Get("Blocked"), "revoked" => Ui.Get("Revoked"), _ => Ui.Get("Unknown")
     };
 
     void SetupManager(Func<LiveReceiver.Decision,Task<bool>> manage, string endpoint)
@@ -34,14 +34,14 @@ internal sealed partial class LivePanels
         var layout = new DockPanel { Margin = new Thickness(14) };
         var top = new StackPanel();
         top.Children.Add(summary);
-        top.Children.Add(Label("公開鍵ごとに1行。申告名・IP は参考情報です。本人と別経路で指紋を照合してから承認してください。"));
+        top.Children.Add(Label(Ui.Get("OneRowPerPublicKeyNames")));
         top.Children.Add(Pin(viewers));
         DockPanel.SetDock(top, Dock.Top);
         layout.Children.Add(top);
         var grid = new GridView();
         foreach (var (title, prop, width) in new[] {
-            ("ID","Code",62),("状態","State",82),("登録名","Name",130),("最終取得","Last",92),("申告名","Label",118),
-            ("接続元 IP","Address",132),("申請時刻","Requested",92),("承認時刻","Approved",92),("取得","Reads",55),("SSE","Active",48),("鍵指紋","ShortKey",130) })
+            ("ID","Code",62),(Ui.Get("Status"),"State",108),(Ui.Get("RegisteredName"),"Name",130),(Ui.Get("LastRead"),"Last",92),(Ui.Get("ClaimedName"),"Label",118),
+            (Ui.Get("SourceIP"),"Address",132),(Ui.Get("Requested"),"Requested",92),(Ui.Get("ApprovedAt"),"Approved",92),(Ui.Get("Reads"),"Reads",55),("SSE","Active",48),(Ui.Get("Fingerprint"),"ShortKey",130) })
             grid.Columns.Add(new GridViewColumn { Header = title, Width = width, DisplayMemberBinding = new Binding(prop) });
         roster.View = grid;
         roster.SelectionChanged += (_,_) =>
@@ -54,7 +54,7 @@ internal sealed partial class LivePanels
         };
         var bottom = new StackPanel();
         bottom.Children.Add(detail);
-        bottom.Children.Add(Label("登録名（英数字・日本語・空白・ . _ - で40文字以内）"));
+        bottom.Children.Add(Label(Ui.Get("RegisteredNameUpToLettersDigits")));
         bottom.Children.Add(alias);
         var menu = new ContextMenu();
         roster.PreviewMouseRightButtonDown += (_, e) =>
@@ -70,8 +70,8 @@ internal sealed partial class LivePanels
         var sources = new Dictionary<string,LiveReceiver.Viewer>();
         var temporary = new Dictionary<string,string>();
         var buttons = new WrapPanel();
-        foreach (var (title, action) in new[] { ("登録","register"), ("承認","approve"), ("承認停止","disconnect"),
-            ("仮想閲覧者作成","test"), ("拒否","reject"), ("拒否リスト管理","list") })
+        foreach (var (title, action) in new[] { (Ui.Get("Register"),"register"), (Ui.Get("Approve"),"approve"), (Ui.Get("Suspend"),"disconnect"),
+            (Ui.Get("AddTestViewer"),"test"), (Ui.Get("Deny"),"reject"), (Ui.Get("DeniedViewers"),"list") })
         {
             var button = new Button { Content = title };
             if (action is "test" or "reject")
@@ -87,12 +87,12 @@ internal sealed partial class LivePanels
                 if (finished || managing || selected is not { } target || target.Fingerprint != menu.Tag as string) return;
                 if (action == "register")
                 {
-                    if (target.State is not ("unknown" or "pending" or "approved")) { result.Text = "拒否中・失効済みの鍵は登録できません。"; return; }
+                    if (target.State is not ("unknown" or "pending" or "approved")) { result.Text = Ui.Get("CannotRegisterDeniedOrRevokedKeys"); return; }
                     var name = AskRegistrationName(target);
                     if (name == null || finished) return;
                     if (selected?.Code != target.Code || selected.Fingerprint != target.Fingerprint || selected.State != target.State)
                     {
-                        result.Text = "対象の申請が変わりました。行を選び直してください。";
+                        result.Text = Ui.Get("RequestChangedSelectTheRowAgain");
                         return;
                     }
                     alias.Text = name;
@@ -111,15 +111,15 @@ internal sealed partial class LivePanels
                     {
                         var keys = await LoadBlacklist();
                         foreach (Row row in roster.Items)
-                            if (row.State == StateName("banned")) sources[row.Entry.Fingerprint] = row.Entry;
+                            if (row.Entry.State == "banned") sources[row.Entry.Fingerprint] = row.Entry;
                         if (!finished && keys != null) ShowBlacklist(viewers, keys, manage, () => finished, temporary, sources);
                     }
-                    catch (Exception) { result.Text = "拒否リストを取得できません。"; }
+                    catch (Exception) { result.Text = Ui.Get("CannotLoadDeniedViewers"); }
                     finally { managing = false; }
                     return;
                 }
                 if (selected is not { } v) return;
-                if (action == "register" && alias.IsReadOnly) { result.Text = "拒否中・失効済みの鍵は登録できません。"; return; }
+                if (action == "register" && alias.IsReadOnly) { result.Text = Ui.Get("CannotRegisterDeniedOrRevokedKeys"); return; }
                 var name = action == "register" ? alias.Text.Trim() : v.Name;
                 bool combined = action == "approve" && v.State == "unknown";
                 if (combined)
@@ -128,19 +128,19 @@ internal sealed partial class LivePanels
                     if (entered == null || finished) return;
                     if (selected?.Code != v.Code || selected.Fingerprint != v.Fingerprint || selected.State != "unknown")
                     {
-                        result.Text = "対象の申請が変わりました。行を選び直してください。";
+                        result.Text = Ui.Get("RequestChangedSelectTheRowAgain");
                         return;
                     }
                     name = entered;
                 }
-                if (action == "register" && name.Length == 0) { result.Text = "登録名を入力してください。"; return; }
+                if (action == "register" && name.Length == 0) { result.Text = Ui.Get("EnterARegisteredName"); return; }
                 var warning = action switch {
-                    "register" when v.State != "unknown" => $"登録名を「{v.Name}」から「{name}」に変更します。承認状態は変わりません。",
-                    "register" => "この鍵と登録名を関連付けます。閲覧には別途、承認が必要です。",
-                    "approve" when combined => "この登録名で鍵を登録し、今回の共有で公開内容の閲覧とチャットを許可します。",
-                    "approve" => "今回の共有に限り、公開内容の閲覧とチャットの送受信を許可します。",
-                    "disconnect" => "この閲覧者を承認待ちに戻します。再承認するまで画面の取得とチャットの送受信が止まります。",
-                    _ => "この共有の終了まで拒否します。"
+                    "register" when v.State != "unknown" => Ui.Get("RenameToApprovalWillStayUnchanged", v.Name, name),
+                    "register" => Ui.Get("AssociateThisNameWithTheKey"),
+                    "approve" when combined => Ui.Get("RegisterTheKeyUnderThisName"),
+                    "approve" => Ui.Get("AllowViewingPublishedContentAndUsing"),
+                    "disconnect" => Ui.Get("ReturnThisViewerToPendingScreen"),
+                    _ => Ui.Get("DenyAccessUntilThisSessionEnds")
                 };
                 if (MessageBox.Show(viewers, $"{v.Code}  {name}\nSHA-256  {v.Fingerprint}\n\n{warning}",
                     title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || finished) return;
@@ -156,9 +156,9 @@ internal sealed partial class LivePanels
                         temporary[v.Fingerprint] = v.Name;
                         sources[v.Fingerprint] = v;
                     }
-                    result.Text = ok ? $"{v.Code} • {title} を反映しました" : "変更できません。状態と登録名を確認してください。";
+                    result.Text = ok ? Ui.Get("Applied", v.Code, title) : Ui.Get("CannotApplyChangesCheckTheStatus");
                 }
-                catch (Exception) { result.Text = "操作の完了を確認できません。状態を確認し、必要なら共有停止してください。"; }
+                catch (Exception) { result.Text = Ui.Get("CannotConfirmTheResultCheckThe"); }
                 finally { managing = false; }
             };
         }
@@ -175,29 +175,30 @@ internal sealed partial class LivePanels
     internal static void ShowBlacklist(Window owner, Dictionary<string,string> keys, Func<LiveReceiver.Decision,Task<bool>> manage, Func<bool> ended,
         Dictionary<string,string>? temporary = null, Dictionary<string,LiveReceiver.Viewer>? sources = null)
     {
-        var dialog = Panel("拒否リスト管理", 880, 440);
+        var dialog = Panel(Ui.Get("DeniedViewers"), 880, 440);
         dialog.Owner = owner;
         dialog.ShowActivated = true;
         var body = new DockPanel { Margin = new Thickness(14) };
-        var note = Label("今回のみは共有終了時に解除されます。ブラックリストはこの配信者 PC に保存されます。");
+        var note = Label(Ui.Get("SessionDenialsExpireWhenSharingEnds"));
         DockPanel.SetDock(note, Dock.Top);
         body.Children.Add(note);
-        var remove = new Button { Content = "拒否を解除", IsEnabled = false };
-        var promote = new Button { Content = "ブラックリストに登録", IsEnabled = false };
+        var remove = new Button { Content = Ui.Get("RemoveDenial"), IsEnabled = false };
+        var promote = new Button { Content = Ui.Get("AddToBlacklist"), IsEnabled = false };
         var actions = new WrapPanel();
         if (temporary != null) actions.Children.Add(promote);
         actions.Children.Add(remove);
-        var revoke = new Button { Content = "鍵を失効", IsEnabled = false, Margin = new Thickness(30,4,4,4),
-            ToolTip = "ブラックリストの鍵だけが対象です。失効は取り消せません。" };
+        var revoke = new Button { Content = Ui.Get("RevokeKey"), IsEnabled = false, Margin = new Thickness(30,4,4,4),
+            ToolTip = Ui.Get("OnlyBlacklistedKeysCanBeRevoked") };
         actions.Children.Add(revoke);
         DockPanel.SetDock(actions, Dock.Bottom);
         body.Children.Add(actions);
         var list = new ListBox { Background = Brushes.MidnightBlue, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        static string DisplayName(string value) => value.Length == 0 ? Ui.Get("UnregisteredAlt") : value;
         string Info(string key)
         {
             static string Value(string? s) => string.IsNullOrEmpty(s) ? "—" : s;
             var v = sources?.GetValueOrDefault(key);
-            return $"接続元 IP  {Value(v?.Address)}    ログイン名（参考）  {Value(v?.Login)}    申告名  {Value(v?.Label)}";
+            return Ui.Get("SourceIPLoginUnverifiedClaimedName", Value(v?.Address), Value(v?.Login), Value(v?.Label));
         }
         body.Children.Add(list);
         void Refresh()
@@ -212,7 +213,7 @@ internal sealed partial class LivePanels
                     var normal = list.Items.Count % 2 == 0 ? "#192D42" : "#263F57";
                     var card = new Border { Padding = new Thickness(10,7,10,7), Child = new TextBlock {
                         Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
-                        Text = $"【{scope}】 {(pair.Value.Length == 0 ? "未登録" : pair.Value)}\n{Info(pair.Key)}\nSHA-256  {pair.Key}" } };
+                        Text = $"【{scope}】 {DisplayName(pair.Value)}\n{Info(pair.Key)}\nSHA-256  {pair.Key}" } };
                     void Paint() => card.Background = (Brush)new BrushConverter().ConvertFromString(
                         item.IsSelected ? "#075C91" : item.IsMouseOver ? "#365571" : normal)!;
                     item.Selected += (_,_) => Paint();
@@ -224,9 +225,9 @@ internal sealed partial class LivePanels
                     list.Items.Add(item);
                 }
             }
-            if (temporary != null) AddEntries(temporary, "今回のみ");
-            AddEntries(keys, "ブラックリスト");
-            if (list.Items.Count == 0) note.Text = "拒否中の鍵はありません。";
+            if (temporary != null) AddEntries(temporary, Ui.Get("ThisSession"));
+            AddEntries(keys, Ui.Get("Blacklist"));
+            if (list.Items.Count == 0) note.Text = Ui.Get("NoDeniedKeys");
         }
         Refresh();
         list.SelectionChanged += (_,_) =>
@@ -235,7 +236,7 @@ internal sealed partial class LivePanels
             var id = (list.SelectedItem as ListBoxItem)?.Tag as string;
             promote.IsEnabled = id != null && temporary?.ContainsKey(id) == true;
             revoke.IsEnabled = id != null && keys.ContainsKey(id) && !promote.IsEnabled;
-            remove.Content = promote.IsEnabled ? (temporary![id!].Length == 0 ? "登録待ちに戻す" : "承認待ちに戻す") : "ブラックリストから解除";
+            remove.Content = promote.IsEnabled ? (temporary![id!].Length == 0 ? Ui.Get("RestoreRequest") : Ui.Get("ReturnToPending")) : Ui.Get("RemoveFromBlacklist");
         };
         dialog.Closing += (_, e) => { if (!ended() && !list.IsEnabled) e.Cancel = true; };
         remove.Click += async (_,_) => await Change(false);
@@ -247,24 +248,24 @@ internal sealed partial class LivePanels
             bool once = temporary?.ContainsKey(key) == true;
             if (persist && !once) return;
             if (invalidate && (once || !keys.ContainsKey(key))) return;
-            var question = invalidate ? $"登録名「{keys[key]}」の鍵を失効しますか？\nこの操作は取り消せません。再参加には新しい鍵が必要です。" : persist ? "次回以降も解除するまで拒否しますか？" : "拒否を解除しますか？ 閲覧には再承認が必要です。";
-            if (MessageBox.Show(dialog, $"{Info(key)}\nSHA-256  {key}\n{question}", "拒否リスト管理",
+            var question = invalidate ? Ui.Get("RevokeTheKeyForThisCannot", keys[key]) : persist ? Ui.Get("BlockThisKeyAcrossSessionsUntil") : Ui.Get("RemoveThisDenialApprovalIsStill");
+            if (MessageBox.Show(dialog, $"{Info(key)}\nSHA-256  {key}\n{question}", Ui.Get("DeniedViewers"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || ended()) return;
             list.IsEnabled = actions.IsEnabled = false;
             try
             {
                 if (!await manage(new(key, invalidate ? "revoke" : persist ? "ban" : once ? "restore" : "unban")))
                 {
-                    note.Text = "変更できません。閲覧者の空き枠、Receiver の版と拒否状態を確認してください。";
+                    note.Text = Ui.Get("CannotUpdateCheckAvailableViewerSlots");
                     return;
                 }
                 if (persist) keys[key] = temporary![key];
                 else keys.Remove(key);
                 temporary?.Remove(key);
-                note.Text = invalidate ? "鍵を失効しました。" : persist ? "ブラックリストに登録しました。" : "拒否を解除しました。閲覧は未承認です。";
+                note.Text = invalidate ? Ui.Get("KeyRevoked") : persist ? Ui.Get("AddedToBlacklist") : Ui.Get("DenialRemovedApprovalStillRequired");
                 Refresh();
             }
-            catch (Exception) { note.Text = "変更結果を確認できません。一覧を開き直してください。"; }
+            catch (Exception) { note.Text = Ui.Get("CannotVerifyTheChangeReopenThe"); }
             finally { list.IsEnabled = actions.IsEnabled = true; }
         }
         dialog.Content = body;
@@ -273,30 +274,30 @@ internal sealed partial class LivePanels
 
     string? AskRegistrationName(LiveReceiver.Viewer target)
     {
-        var dialog = Panel("閲覧者の登録", 650, 280);
+        var dialog = Panel(Ui.Get("RegisterViewer"), 650, 280);
         dialog.Owner = viewers;
         dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
         dialog.ShowActivated = true;
         dialog.SizeToContent = SizeToContent.Height;
         var body = new StackPanel { Margin = new Thickness(18) };
-        body.Children.Add(Label($"{target.Code} の登録名を入力してください。"));
+        body.Children.Add(Label(Ui.Get("EnterANameFor", target.Code)));
         var key = Label($"SHA-256  {target.Fingerprint}");
         key.TextWrapping = TextWrapping.Wrap;
         body.Children.Add(key);
         var input = new TextBox { Text = alias.Text, MaxLength = 40, FontSize = 16,
             Margin = new Thickness(0,10,0,6), Padding = new Thickness(9,6,9,6) };
         body.Children.Add(input);
-        body.Children.Add(Label("40文字以内。英数字・日本語・空白・ . _ - が使えます。"));
+        body.Children.Add(Label(Ui.Get("UpToLettersDigitsSpacesOr")));
         var actions = new StackPanel { Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,14,0,0) };
-        var next = new Button { Content = "確認へ", IsDefault = true };
+        var next = new Button { Content = Ui.Get("ReviewAlt"), IsDefault = true };
         void Validate() => next.IsEnabled = input.Text.Trim().Length > 0 &&
             input.Text.All(c => char.IsLetterOrDigit(c) || " ._-".Contains(c));
         input.TextChanged += (_,_) => Validate();
         Validate();
         next.Click += (_,_) => dialog.DialogResult = true;
         actions.Children.Add(next);
-        actions.Children.Add(new Button { Content = "キャンセル", IsCancel = true });
+        actions.Children.Add(new Button { Content = Ui.Get("Cancel"), IsCancel = true });
         body.Children.Add(actions);
         dialog.Content = body;
         dialog.ContentRendered += (_,_) => { input.Focus(); input.SelectAll(); };
@@ -308,19 +309,19 @@ internal sealed partial class LivePanels
         if (selected is not { } v)
         {
             alias.IsReadOnly = true;
-            detail.Text = "行を選択して鍵を照合してください。";
+            detail.Text = Ui.Get("SelectARowToVerifyThe");
             return;
         }
         alias.IsReadOnly = v.State is not ("unknown" or "pending" or "approved");
-        detail.Text = $"{v.Code}   {StateName(v.State)}   ログイン名（参考） {v.Login}   通常 {v.Tail} 回   SSE {v.Events} 回\nSHA-256  {v.Fingerprint}";
+        detail.Text = Ui.Get("LoginUnverifiedReadsSSESHA", v.Code, StateName(v.State), v.Login, v.Tail, v.Events, v.Fingerprint);
     }
 
     void UpdateRoster(LiveReceiver.Activity activity)
     {
         var entries = activity.Viewers ?? [];
         int waiting = entries.Count(v => v.State is "unknown" or "pending");
-        requests.Content = waiting == 0 ? "閲覧者管理" : $"閲覧者管理（登録・承認待ち {waiting}）";
-        summary.Text = $"登録・承認待ち {waiting}    接続元 {entries.Length} / 32    署名認証失敗 {activity.Failures}";
+        requests.Content = waiting == 0 ? Ui.Get("Viewers") : Ui.Get("ViewersPending", waiting);
+        summary.Text = Ui.Get("PendingViewersSignatureFailures", waiting, entries.Length, activity.Failures);
         summary.Foreground = waiting > 0 ? Brushes.Gold : Light;
         var rows = entries.Select(v => new Row(v.Code, StateName(v.State), v.Name, v.Label, v.Address,
             v.RequestedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—",

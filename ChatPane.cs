@@ -21,8 +21,8 @@ internal sealed class ChatPane : DockPanel
         BorderThickness = new Thickness(1), MinHeight = 44,
         Padding = new Thickness(7), Margin = new Thickness(8)
     };
-    readonly Button send = new() { Content = "送信", Margin = new Thickness(8) };
-    readonly TextBlock hint = new() { Margin = new Thickness(8), Foreground = Brushes.Wheat };
+    readonly Button send = new() { Content = Ui.Get("Send"), Margin = new Thickness(8) };
+    readonly TextBlock hint = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8), Foreground = Brushes.Wheat };
     long latest;
     bool busy;
 
@@ -34,7 +34,7 @@ internal sealed class ChatPane : DockPanel
         var grip = new System.Windows.Controls.Primitives.Thumb
         {
             Width = 10, Cursor = Cursors.SizeWE, Background = Brushes.SteelBlue,
-            ToolTip = "左右にドラッグして幅を調整・ダブルクリックで元の幅に戻す"
+            ToolTip = Ui.Get("DragToResizeDoubleClickTo")
         };
         SetDock(grip, Dock.Left);
         Children.Add(grip);
@@ -57,7 +57,7 @@ internal sealed class ChatPane : DockPanel
             host = null;
         };
         Background = new SolidColorBrush(Color.FromRgb(25,35,48));
-        var title = new TextBlock { Text = "セッションチャット", FontWeight = FontWeights.Bold,
+        var title = new TextBlock { Text = Ui.Get("SessionChat"), FontWeight = FontWeights.Bold,
             Foreground = Brushes.White, Margin = new Thickness(10) };
         SetDock(title, Dock.Top);
         Children.Add(title);
@@ -68,8 +68,8 @@ internal sealed class ChatPane : DockPanel
         }
         if (insert != null)
         {
-            var paste = new Button { Content = "選択範囲をシェルへ挿入", IsEnabled = false,
-                ToolTip = "会話から1行以内を選択してください。Enter は送りません。" };
+            var paste = new Button { Content = Ui.Get("InsertSelectionIntoShell"), IsEnabled = false,
+                ToolTip = Ui.Get("SelectUpToOneLineEnter") };
             history.IsInactiveSelectionHighlightEnabled = true;
             history.SelectionChanged += (_,_) => paste.IsEnabled = history.SelectionLength > 0;
             paste.Click += (_,_) => insert(history.SelectedText);
@@ -98,10 +98,10 @@ internal sealed class ChatPane : DockPanel
             if (!input.IsEnabled) return;
             hint.Text = status switch
             {
-                204 => "全員に送信済み • 画面非公開中も有効",
-                429 => "1秒以上空けてください",
-                400 => "改行なしで500文字以内です",
-                _ => "送信を確認できません"
+                204 => Ui.Get("SentToAllEvenWithScreen"),
+                429 => Ui.Get("WaitAtLeastOneSecond"),
+                400 => Ui.Get("UpToCharactersOnOneLine"),
+                _ => Ui.Get("DeliveryUnconfirmed")
             };
             input.Focus();
         }
@@ -114,15 +114,15 @@ internal sealed class ChatPane : DockPanel
             input.IsEnabled = send.IsEnabled = false;
             history.Clear();
             latest = 0;
-            hint.Text = "接続・承認待ち（Receiver 0.16）";
+            hint.Text = Ui.Get("WaitingForConnectionOrApproval");
             return;
         }
-        if (!input.IsEnabled) hint.Text = "画面非公開中も全員に送信  •  Enter";
+        if (!input.IsEnabled) hint.Text = Ui.Get("EnterSendsToAllEvenIn");
         input.IsEnabled = send.IsEnabled = true;
         if (lines.Length == 0 || latest == lines[^1].Id) return;
         latest = lines[^1].Id;
         history.Text = string.Join("\n\n", lines.Select(m =>
-            $"{m.Time.LocalDateTime:HH:mm}  {m.Code}  {m.Name}  {m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)]}\n{m.Message}"));
+            $"{m.Time.LocalDateTime:HH:mm}  {m.Code}  {(m.Code == "HOST" ? Ui.Get("Publisher") : m.Name)}  {m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)]}\n{m.Message}"));
         history.ScrollToEnd();
     }
 }

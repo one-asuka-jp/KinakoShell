@@ -27,7 +27,7 @@ internal sealed class PublisherLedger : IDisposable
             try { data = JsonSerializer.Deserialize<Data>(File.ReadAllBytes(FileName)) ?? throw new InvalidDataException(); }
             catch (FileNotFoundException) { data = new(new(),new(),new()); }
             if (data.Imports == null || data.History == null || !LiveReceiver.ValidKeys(data.Keys))
-                throw new InvalidDataException("配信者台帳の形式が不正です。");
+                throw new InvalidDataException(Ui.Get("InvalidPublisherLedgerFormat"));
             Import("local", LiveReceiver.LegacyKeys());
         }
         catch { Dispose(); throw; }
@@ -36,7 +36,7 @@ internal sealed class PublisherLedger : IDisposable
     static int Rank(string policy) => policy switch { "revoked"=>3, "banned"=>2, _=>1 };
     public void Import(string source, Dictionary<string,Registration> old)
     {
-        if (!LiveReceiver.ValidKeys(old)) throw new InvalidDataException("旧台帳の形式が不正です。");
+        if (!LiveReceiver.ValidKeys(old)) throw new InvalidDataException(Ui.Get("InvalidLegacyLedgerFormat"));
         string digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(old)));
         if (data.Imports.GetValueOrDefault(source)==digest) return;
         foreach (var (key,value) in old)
@@ -50,7 +50,7 @@ internal sealed class PublisherLedger : IDisposable
     {
         var old = data.Keys.GetValueOrDefault(d.Fingerprint);
         if (old?.Policy=="revoked" || ((d.Action is "unban" or "revoke") && old?.Policy!="banned"))
-            throw new InvalidOperationException("鍵の状態を確認してください。");
+            throw new InvalidOperationException(Ui.Get("CheckTheKeyStatus"));
         switch (d.Action)
         {
             case "register" or "registerApprove" when !test && old?.Policy!="banned":
@@ -65,7 +65,7 @@ internal sealed class PublisherLedger : IDisposable
 
     void Commit()
     {
-        if (!LiveReceiver.ValidKeys(data.Keys)) throw new InvalidDataException("台帳の形式を確認してください。");
+        if (!LiveReceiver.ValidKeys(data.Keys)) throw new InvalidDataException(Ui.Get("CheckTheLedgerFormat"));
         var tmp = FileName+"."+Guid.NewGuid().ToString("N");
         try
         {

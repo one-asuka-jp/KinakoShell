@@ -1,8 +1,14 @@
-# KinakoShell 0.4.1 Beta
+# KinakoShell 0.4.2 Beta
+
+**表示言語 / Language**　右上の地球アイコンから「自動」「日本語」「English」を選び、アプリを再起動してください。自動では Windows の表示言語が日本語なら日本語、それ以外は英語になります。ZIP の `ja` フォルダーも一緒に展開してください。
+
+Choose **System**, **日本語** or **English** from the globe menu in the upper right, then restart KinakoShell. System uses Japanese for Japanese Windows and English otherwise. Extract the entire ZIP, including the `ja` folder. Terminal output, chat messages and custom names stay in their original language.
 
 [改版記録と更新時の注意点](CHANGELOG.md)
 
-**0.4.1 への更新**　Windows と Ubuntu Receiver をセットで更新してください。旧台帳を取り込むため、Ubuntu では従来と同じユーザーで起動します。最初は閲覧禁止のまま接続し、[台帳の移行手順](AUTH.md)を確認してください。
+**0.4.2 への更新**　Receiver 0.4.1 はそのまま使えます。新しい登録マスクは共有終了時に破棄します。旧版の保存分は読み取り専用です。[マスク管理の変更点](MASKS.md)をご確認ください。
+
+**0.4.1 未満からの更新**　Windows と Ubuntu Receiver をセットで更新してください。旧台帳を取り込むため、Ubuntu では従来と同じユーザーで起動します。最初は閲覧禁止のまま接続し、[台帳の移行手順](AUTH.md)を確認してください。
 
 
 **人間が操作し、AI が見守る。** Windows 11 x64 向けのターミナルです。承認した相手に端末の出力を見せ、チャットで提案を受け取れます。提案をシェルに入力するか、実行するかは利用者が決めます。
@@ -14,7 +20,7 @@
 ## 初めて起動する
 
 1. [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) の Desktop Runtime と ASP.NET Core Runtime の両方を x64 版で用意し、WebView2 Runtime を確認します。
-2. Windows 用の `KinakoShell-0.4.1-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
+2. Windows 用の `KinakoShell-0.4.2-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
 3. 共有をオフにしたままシェルで `echo KinakoShell` を試します。ローカル利用に Ubuntu や Tailscale は不要です。
 
 ## 共有方法を選ぶ
@@ -52,7 +58,7 @@ Windows 版の `Ubuntu/KinakoReceiver.zip` は Ubuntu 用です。AI 専用 VM �
 
 ## 公開前に機密情報を隠す
 
-冒頭の端末には `API_TOKEN=DEMO_SECRET_12345` と表示されています。0.35.2 以降は随時確認の下書きにも初期パターンが自動適用され、共有用の下書きでは入力行と実行結果の両方が `API_TOKEN=[MASKED]` に変わります。
+冒頭の端末には `API_TOKEN=DEMO_SECRET_12345` と表示されています。0.35.2 以降は随時確認の下書きにも初期パターンが自動適用され、0.4.2 では入力行と実行結果の両方が既定で `API_TOKEN=[MASKED:API_TOKEN]` に変わります。[マスクの表記](MASKS.md#マスクの表記)で従来の表示や番号付きも選べます。
 
 ![ライブモニターでコマンドと実行結果の両方をマスクした公開前の下書き](docs/images/live-monitor.png)
 

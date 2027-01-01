@@ -20,12 +20,12 @@ public partial class LiveWindow
                 LogRoot.Text = Encoding.UTF8.GetString(ProtectedData.Unprotect(
                     File.ReadAllBytes(RootSetting), null, DataProtectionScope.CurrentUser));
         }
-        catch { HistoryNote.Text = "ログ保存先を読み込めません。初期値を表示しています。"; }
+        catch { HistoryNote.Text = Ui.Get("CannotReadLogFolderSettingsShowing"); }
     }
 
     void ChooseRoot(object sender, RoutedEventArgs e)
     {
-        var picker = new Microsoft.Win32.OpenFolderDialog { Title = "ログの標準保存先" };
+        var picker = new Microsoft.Win32.OpenFolderDialog { Title = Ui.Get("DefaultLogFolder") };
         if (Directory.Exists(LogRoot.Text)) picker.InitialDirectory = LogRoot.Text;
         if (picker.ShowDialog(this) == true) SetRoot(picker.FolderName);
     }
@@ -44,7 +44,7 @@ public partial class LiveWindow
                     Encoding.UTF8.GetBytes(path), null, DataProtectionScope.CurrentUser));
             }
         }
-        catch { MessageBox.Show(this, "標準保存先を記憶できません。今回のみ変更します。"); }
+        catch { MessageBox.Show(this, Ui.Get("CannotSaveTheFolderPreferenceThis")); }
         LogRoot.Text = path;
     }
 }

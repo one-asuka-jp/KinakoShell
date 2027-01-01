@@ -50,7 +50,7 @@ internal sealed record ShellProfile(string Id, string Name, string Exe, string A
         Arguments != null && Arguments.Length <= 4096 && !Arguments.Any(char.IsControl) && Command.Length < 32767;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DisplayName => Id.StartsWith("manual:", StringComparison.Ordinal) ? "手動 • " + Name : Name;
+    public string DisplayName => Id.StartsWith("manual:", StringComparison.Ordinal) ? Ui.Get("Custom") + Name : Name;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string Command => $"\"{Exe}\" {Arguments}";
@@ -64,7 +64,7 @@ internal sealed record ShellProfile(string Id, string Name, string Exe, string A
             if (Path.IsPathFullyQualified(path) && exists(path))
                 result.Add(new(id, name, path, args));
         }
-        Add("cmd", "コマンドプロンプト", Path.Combine(system,"cmd.exe"), "/d");
+        Add("cmd", Ui.Get("CommandPrompt"), Path.Combine(system,"cmd.exe"), "/d");
         Add("powershell", "Windows PowerShell 5.1",
             Path.Combine(system,"WindowsPowerShell","v1.0","powershell.exe"), "-NoLogo");
         Add("pwsh", "PowerShell 7", Path.Combine(programs,"PowerShell","7","pwsh.exe"), "-NoLogo");

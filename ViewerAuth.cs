@@ -20,7 +20,7 @@ internal sealed partial class LiveReceiver
     internal static Dictionary<string,Registration> LegacyKeys()
     {
         try { return JsonSerializer.Deserialize<Dictionary<string,Registration>>(File.ReadAllBytes(registryPath))
-            ?? throw new InvalidDataException("旧鍵台帳を読み込めません"); }
+            ?? throw new InvalidDataException(Ui.Get("LegacyKeysUnreadable")); }
         catch (FileNotFoundException) { return new(); }
         catch (DirectoryNotFoundException) { return new(); }
     }

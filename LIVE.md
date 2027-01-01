@@ -1,4 +1,4 @@
-# KinakoShell 0.4.1 ライブ共有
+# KinakoShell 0.4.2 ライブ共有
 
 [配信と閲覧の通信経路・仮想閲覧者の仕組み](ARCHITECTURE.md)
 

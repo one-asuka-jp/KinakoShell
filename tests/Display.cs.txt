@@ -1,12 +1,27 @@
 using KinakoShell;
+using System.Globalization;
 
-foreach (var (mode, tone) in new[] {
-    ("オフ","Idle"), ("準備中","Pending"), ("切替中","Pending"), ("停止中","Pending"),
-    ("閲覧禁止","Held"), ("入力保護中","Pending"), ("フルライブ","Live"), ("確定文のみ","Fixed"), ("停止未確認","Live") })
+foreach (var (setting, system, expected) in new[] {
+    ("auto","ja-JP","ja"), ("auto","en-US","en"), ("auto","de-DE","en"),
+    ("en","ja-JP","en"), ("ja","en-US","ja") })
 {
-    var state = AccessDisplay.For(mode, 2);
-    if (state.Tone != tone || !state.Label.Contains(mode)) throw new Exception(mode);
-    bool active = mode is "閲覧禁止" or "入力保護中" or "フルライブ" or "確定文のみ";
-    if (state.Label.Contains("承認 2名") != active) throw new Exception("count " + mode);
+    CultureInfo.CurrentUICulture = Ui.Resolve(setting, CultureInfo.GetCultureInfo(system));
+    if (CultureInfo.CurrentUICulture.Name != expected) throw new Exception(setting);
+    bool ja = expected == "ja";
+    if (Ui.Get("StopSharing") != (ja ? "共有停止" : "Stop sharing")) throw new Exception("language");
+    if (!ja && (Ui.Get("Deny") != "Deny" || Ui.Get("Denied") != "Denied" ||
+        AccessDisplay.For(AccessMode.Blocked, 2).Label != "AI: private · 2 approved" ||
+        AccessDisplay.For(AccessMode.Reviewed, 2).Label != "AI: snapshot only · 2 approved"))
+        throw new Exception("English access labels");
+    foreach (var mode in Enum.GetValues<AccessMode>())
+    {
+        var state = AccessDisplay.For(mode, 2);
+        var tone = mode switch {
+            AccessMode.Off => "Idle", AccessMode.Live or AccessMode.StopUnknown => "Live",
+            AccessMode.Blocked => "Held", AccessMode.Reviewed => "Fixed", _ => "Pending" };
+        if (state.Tone != tone || string.IsNullOrWhiteSpace(state.Hint)) throw new Exception(mode.ToString());
+        bool active = mode is AccessMode.Blocked or AccessMode.Protected or AccessMode.Live or AccessMode.Reviewed;
+        if (state.Label.Contains(ja ? "承認 2名" : "2 approved") != active) throw new Exception("count " + mode);
+    }
 }
-Console.WriteLine("PASS access labels, tones, approval counts and unconfirmed stop");
+Console.WriteLine("PASS UI language selection, fallback, access status and counts");

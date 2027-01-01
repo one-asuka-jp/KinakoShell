@@ -187,3 +187,210 @@ try
 }
 finally { modes.Delete(true); }
 Console.WriteLine("PASS isolated masked logs, event-only, combined modes and mask audit");
+
+var typed = new MaskLabels();
+var numbered = new MaskLabels(MaskLabelMode.Numbered);
+foreach (var preset in LiveMask.Defaults)
+{
+    var key = preset.Name.Replace('-', '_').ToUpperInvariant();
+    var text = preset.Name.ToLowerInvariant() + "=dummy";
+    foreach (var style in new[] { typed, numbered, new MaskLabels(MaskLabelMode.Plain) })
+    {
+        var marker = style.Mode switch {
+            MaskLabelMode.Plain => "[MASKED]",
+            MaskLabelMode.Numbered when preset.AllowNumbering => $"[MASKED:{key}_1]",
+            _ => $"[MASKED:{key}]" };
+        var expected = preset.Name.ToLowerInvariant() + "=" + marker;
+        var actual = LiveMask.Filter(text, [], labels:style);
+        if (actual != expected || LiveMask.Filter(actual, [], labels:style) != expected)
+            throw new Exception("Preset or repeated filtering: " + preset.Name);
+    }
+}
+var labels = new MaskLabels(MaskLabelMode.Numbered);
+const string example = "DB_PASSWORD=one\nADMIN_PASSWORD=two\nDB_PASSWORD=one";
+const string result = "DB_PASSWORD=[MASKED:PASSWORD]\nADMIN_PASSWORD=[MASKED:PASSWORD]\nDB_PASSWORD=[MASKED:PASSWORD]";
+if (LiveMask.Filter(example, [], labels:labels) != result ||
+    LiveMask.Filter(result, [], labels:labels) != result) throw new Exception("Sensitive numbering");
+string Hosts(string input, MaskLabels style) => LiveMask.Filter(input, ["server01","server02"],
+    labels:style, classify:_ => LiteralType.IDENTIFIER);
+if (Hosts("PASSWORD=server01\nHOST=server02\nHOST=server01\nHOST=server02", labels) !=
+    "PASSWORD=[MASKED:PASSWORD]\nHOST=[MASKED:IDENTIFIER_1]\nHOST=[MASKED:IDENTIFIER_2]\nHOST=[MASKED:IDENTIFIER_1]" ||
+    Hosts("server01", new MaskLabels(MaskLabelMode.Numbered)) != "[MASKED:IDENTIFIER_1]" ||
+    Hosts("server0", labels) != "[MASKED:IDENTIFIER]" ||
+    Hosts("https://user:server01@host", labels) != "https[MASKED:URL_CREDENTIAL]" ||
+    Hosts("API_TOKEN=server02", labels) != "API_TOKEN=[MASKED:API_TOKEN]" ||
+    Hosts("server01",typed) != "[MASKED:IDENTIFIER]" ||
+    Hosts("server01",new MaskLabels(MaskLabelMode.Plain)) != "[MASKED]")
+    throw new Exception("Identifier priority or numbering");
+if (LiveMask.Filter("server01", ["server01","ver01"], labels:labels,
+        classify:x => x == "server01" ? LiteralType.IDENTIFIER : LiteralType.SECRET) != "[MASKED:SECRET]" ||
+    LiveMask.Filter("CUSTOM=server01",["server01"],["CUSTOM="],labels:labels,
+        classify:_=>LiteralType.IDENTIFIER) != "CUSTOM=[MASKED:PATTERN]" ||
+    labels.Marker("MANUAL","server01") != "[MASKED:MANUAL]" ||
+    labels.Marker("SECRET","server01") != "[MASKED:SECRET]")
+    throw new Exception("Overlapping redactions or manual numbering");
+foreach (var type in Enum.GetValues<LiteralType>())
+    if (LiveMask.Filter("example", ["example"], labels:typed, classify:_ => type) != $"[MASKED:{type}]")
+        throw new Exception("Literal type");
+foreach (var (source, target) in new[] {
+    ("https://demo:example@host","https[MASKED:URL_CREDENTIAL]"),
+    ("--password demo", "[MASKED:PASSWORD]"),
+    ("ghp_example", "[MASKED:GITHUB_TOKEN]"),
+    ("AKIAEXAMPLE", "[MASKED:AWS_ACCESS_KEY]"),
+    ("-----BEGIN PRIVATE KEY-----\nexample", "[MASKED:PRIVATE_KEY]\n[MASKED:PRIVATE_KEY]"),
+    ("MY_KEY=example","MY_KEY=[MASKED:PATTERN]"),
+    ("api-token=example","api-token=[MASKED:API_TOKEN]") })
+    if (LiveMask.Filter(source, ["example"], ["MY_KEY="], labels:typed) != target)
+        throw new Exception("Mask classification " + target);
+if (LiveMask.Filter("SECRET", ["SECRET"], labels:typed).Contains("SECRET")) throw new Exception("Marker collision");
+Console.WriteLine("PASS typed, plain and numbered masks, presets, re-filtering and session isolation");
+
+var ipLabels = new MaskLabels(MaskLabelMode.Numbered);
+string IpFilter(string s) => LiveMask.Filter(s, [], labels:ipLabels, maskIPv4:true);
+foreach (var (source, expected) in new[] {
+    ("PASSWORD=192.168.0.9","PASSWORD=[MASKED:PASSWORD]"),
+    ("IP_ADDRESS=192.168.1.100","IP_ADDRESS=[MASKED:IPV4_1]"),
+    ("ping 192.168.1.100","ping [MASKED:IPV4_1]"),
+    ("ssh user@192.168.1.101:22","ssh user@[MASKED:IPV4_2]:22"),
+    ("IP_ADDRESS=192.168.1.999","IP_ADDRESS=[MASKED:IPV4_3]"),
+    ("IP_ADDRESS=typo","IP_ADDRESS=[MASKED:IP_ADDRESS]"),
+    ("https://192.168.1.100:18743/tail","https://[MASKED:IPV4_1]:18743/tail"),
+    ("https://user:192.168.1.100@host","https[MASKED:URL_CREDENTIAL]"),
+    ("127.0.0.1 0.0.0.0","127.0.0.1 0.0.0.0"),
+    ("ip_addr: \"127.0.0.1\"","ip_addr: \"[MASKED:IPV4_4]\"") })
+{
+    var actual = IpFilter(source);
+    if (actual != expected || IpFilter(actual) != expected)
+        throw new Exception($"{source} -> {actual} -> {IpFilter(actual)}; expected {expected}");
+}
+const string sampleIP = "192.168.1.100";
+if (LiveMask.Filter(sampleIP, [], labels:typed) != sampleIP ||
+    LiveMask.Filter(sampleIP, [], labels:typed, maskIPv4:true) != "[MASKED:IPV4]" ||
+    LiveMask.Filter(sampleIP, [], maskIPv4:true) != "[MASKED]" ||
+    LiveMask.Filter(sampleIP, [sampleIP], labels:ipLabels, maskIPv4:true) != "[MASKED:SECRET]")
+    throw new Exception("IPv4 options or secret priority");
+Console.WriteLine("PASS IPv4 fields, commands, numbering, repeated filtering and secret priority");
+
+var fields = new MaskLabels(MaskLabelMode.Numbered);
+string FieldFilter(string source) => LiveMask.Filter(source, [], labels:fields, maskIPv4:true, maskFields:true);
+foreach (var (source, expected) in new[] {
+    ("PASSWORD=demo","PASSWORD=[MASKED:PASSWORD]"),
+    ("USERNAME=administrator","USERNAME=[MASKED:USER_1]"),
+    ("user: administrator","user: [MASKED:USER_1]"),
+    ("USER=administrater","USER=[MASKED:USER_2]"),
+    ("HOSTNAME=administrator","HOSTNAME=[MASKED:HOST_1]"),
+    ("CLIENT_ID=app-001","CLIENT_ID=[MASKED:CLIENT_ID_1]"),
+    ("CLIENT_SECRET=app-001","CLIENT_SECRET=[MASKED:CLIENT_SECRET]"),
+    ("TENANT_ID=app-001","TENANT_ID=[MASKED:TENANT_ID_1]"),
+    ("SSH_FINGERPRINT=SHA256:" + new string('a',43),"SSH_FINGERPRINT=[MASKED:FINGERPRINT_1]"),
+    ("FINGERPRINT=SHA256:partial","FINGERPRINT=[MASKED:FIELD]"),
+    ("USER=demo PASSWORD=value","USER=[MASKED:FIELD]"),
+    ("PASSWORD= USER=admin","PASSWORD=[MASKED:PASSWORD]"),
+    ("USER=ghp_example","USER=[MASKED:GITHUB_TOKEN]"),
+    ("USER=demo","USER=[MASKED:USER_3]") })
+{
+    var actual = FieldFilter(source);
+    if (actual != expected || FieldFilter(actual) != expected)
+        throw new Exception($"{source} -> {actual} -> {FieldFilter(actual)}; expected {expected}");
+}
+if (LiveMask.Filter("USER=test", [], labels:fields) != "USER=test" ||
+    LiveMask.Filter("USER=test", [], labels:typed, maskFields:true) != "USER=[MASKED:USER]" ||
+    LiveMask.Filter("USER=test", ["test"], labels:fields, maskFields:true) != "USER=[MASKED:SECRET]" ||
+    LiveMask.Filter("USER=test", ["es"], labels:fields, maskFields:true) != "USER=[MASKED:SECRET]" ||
+    LiveMask.Filter("USER=test", [], ["USER="], labels:fields, maskFields:true) != "USER=[MASKED:PATTERN]")
+    throw new Exception("Field priority or opt-in");
+fields.Retire();
+if (FieldFilter("USER=demo") != "USER=[MASKED:USER]") throw new Exception("Retired numbers");
+Console.WriteLine("PASS optional identifiers, typo, identity separation, secret priority and session retirement");
+
+var switched = new MaskLabels();
+string SwitchMask() => LiveMask.Filter("USER=demo", [], labels:switched, maskFields:true);
+switched.SetMode(MaskLabelMode.Numbered);
+if (SwitchMask() != "USER=[MASKED:USER_1]") throw new Exception("Enable numbering");
+switched.SetMode(MaskLabelMode.Plain);
+if (SwitchMask() != "USER=[MASKED]") throw new Exception("Disable numbering");
+switched.SetMode(MaskLabelMode.Numbered);
+if (SwitchMask() != "USER=[MASKED:USER_2]") throw new Exception("Reused a retired number");
+Console.WriteLine("PASS changing mask styles during sharing");
+
+List<string>? sessionEntries = new() { "temporary", "decrypted" };
+byte[]? sessionKey = [1,2,3], sessionSalt = [4,5];
+var keyBeforeStop = sessionKey;
+var entriesBeforeStop = sessionEntries;
+MaskSession.Clear(ref sessionEntries, ref sessionKey, ref sessionSalt);
+MaskSession.Clear(ref sessionEntries, ref sessionKey, ref sessionSalt);
+if (sessionEntries != null || sessionKey != null || sessionSalt != null ||
+    entriesBeforeStop.Count != 0 || keyBeforeStop.Any(b => b != 0))
+    throw new Exception("Mask session cleanup");
+Console.WriteLine("PASS session cleanup, key zeroing and repeated teardown");
+
+using (var search = new SessionMatcher())
+{
+    var rule = search.Register("ABC123456789XYZ","SECRET");
+    search.Reset([rule]);
+    string Hide(string s) => LiveMask.Filter(s, [], matcher:search);
+    foreach (var (source,expected) in new[] {
+        ("aABC123456789XYZ!","a[MASKED]!"), ("ABC12345!","[MASKED]!"),
+        ("12345678!","[MASKED]!"), ("56789XYZ!","[MASKED]!"),
+        ("ABC1234!","ABC1234!"), ("ABC1234","[MASKED]"), ("ABC1****9XYZ","ABC1****9XYZ"),
+        ("12\x1b[31m345678!","[MASKED]!"), ("ABC12345678!","[MASKED]!") })
+        if (Hide(source)!=expected) throw new Exception("HMAC result "+Hide(source));
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    string frame = new string('z',23985)+"ABC123456789XYZ";
+    for(int j=0;j<5;j++) if(!Hide(frame).EndsWith("[MASKED]")) throw new Exception("frame");
+    Console.WriteLine($"HMAC 24k mean {watch.Elapsed.TotalMilliseconds/5:F1} ms");
+    search.Reset([search.Register("abc","SECRET"), search.Register("abcdefghij","IDENTIFIER")]);
+    if (Hide("abc!")!="[MASKED]!" || Hide("ab")!="[MASKED]") throw new Exception("short");
+    search.Reset([search.Register("host-name-123","IDENTIFIER")]);
+    var num = new MaskLabels(MaskLabelMode.Numbered);
+    if (LiveMask.Filter("host-name-123!",[],labels:num,matcher:search)!="[MASKED:IDENTIFIER_1]!" ||
+        LiveMask.Filter("host-nam!",[],labels:num,matcher:search)!="[MASKED:IDENTIFIER]!")
+        throw new Exception("identifier fragment");
+    search.Reset([search.Register("秘密の文字列です。","SECRET"),search.Register("aaa\r\nbbb","SECRET")]);
+    if(Hide("秘密の文字列です!")!="[MASKED]!" || Hide("aaa\nbbb!")!="[MASKED]!") throw new Exception("unicode multiline");
+    search.Reset([]);
+    if(Hide("aaa")!="aaa") throw new Exception("remove");
+}
+Console.WriteLine("PASS HMAC full, partial, 7/8 boundary, tail, ANSI, short, Unicode, multiline and numbering");
+using (var mixed = new SessionMatcher())
+{
+    mixed.Reset(Enumerable.Range(1,8).Select(n=>mixed.Register(new string('q',n),"SECRET")));
+    var frame = new string('z',24000);
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    for(int i=0;i<5;i++)
+        if (LiveMask.Filter(frame,[],matcher:mixed)!=frame) throw new Exception("mixed false positive");
+    Console.WriteLine($"HMAC 24k lengths 1-8 no hits mean {watch.Elapsed.TotalMilliseconds/5:F1} ms");
+}
+
+var v6Labels = new MaskLabels(MaskLabelMode.Numbered);
+string V6(string text) => LiveMask.Filter(text, [], labels:v6Labels, maskIPv4:true, maskIPv6:true);
+foreach (var (source,expected) in new[] {
+    ("ping 2001:db8::1","ping [MASKED:IPV6_1]"),
+    ("2001:0DB8:0000:0000:0000:0000:0000:0001","[MASKED:IPV6_1]"),
+    ("IP_ADDRESS=2001:db8::1","IP_ADDRESS=[MASKED:IPV6_1]"),
+    ("IPV6_ADDRESS:2001:DB8::1","IPV6_ADDRESS:[MASKED:IPV6_1]"),
+    ("https://[2001:db8::1]:8443/test","https://[MASKED:IPV6_1]:8443/test"),
+    ("2001:db8::2/64","[MASKED:IPV6_2]/64"),
+    ("fe80::1%12 fe80::1%15","[MASKED:IPV6_3] [MASKED:IPV6_4]"),
+    ("[fe80::1%12]:443","[MASKED:IPV6_3]:443"),
+    ("::ffff:192.168.1.1 ::FFFF:c0a8:101","[MASKED:IPV6_5] [MASKED:IPV6_5]"),
+    ("::1 :: 0:0:0:0:0:0:0:1","::1 :: 0:0:0:0:0:0:0:1"),
+    ("2001:db8::ZZZZ","[MASKED:IPV6]"),
+    ("IPV6_ADDRESS=oops","IPV6_ADDRESS=[MASKED:IPV6]"),
+    ("IP_ADDRESS=::1","IP_ADDRESS=[MASKED:IPV6_6]"),
+    ("fe80::1%eth0","[MASKED:IPV6_7]"),
+    ("FE80:0:0:0:0:0:0:1%eth0","[MASKED:IPV6_7]"),
+    ("12:34:56 00:11:22:33:44:55","12:34:56 00:11:22:33:44:55"),
+    ("PASSWORD=2001:db8::1","PASSWORD=[MASKED:PASSWORD]"),
+    ("https://user:demo@[2001:db8::1]:8443","https[MASKED:URL_CREDENTIAL]"),
+    ("192.168.1.1","[MASKED:IPV4_1]") })
+{
+    var actual = V6(source);
+    if (actual != expected || V6(actual) != expected)
+        throw new Exception($"{source} -> {actual} -> {V6(actual)}; expected {expected}");
+}
+if (LiveMask.Filter("2001:db8::1", [], labels:typed) != "2001:db8::1" ||
+    LiveMask.Filter("2001:db8::1 192.168.1.1", [], labels:typed, maskIPv6:true) != "[MASKED:IPV6] 192.168.1.1" ||
+    LiveMask.Filter("2001:db8::1", ["2001:db8::1"], labels:v6Labels, maskIPv6:true) != "[MASKED:SECRET]")
+    throw new Exception("IPv6 independent opt-in and secret priority");
+Console.WriteLine("PASS IPv6 canonicalization, scopes, URL, malformed, mapped IPv4 and privacy");

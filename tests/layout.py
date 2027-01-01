@@ -80,3 +80,13 @@ print(f"PASS mask tabs (normal, hover, selected), minimum {min(ratios):.2f}:1")
 live = ET.parse(root / "LiveWindow.xaml")
 assert live.find(".//{*}CheckBox[@Name='ExcludePrevious']").get("IsChecked") == "True"
 print("PASS full live excludes previous screen by default")
+
+pages = tabs.findall("{*}TabItem")
+assert len(pages) == 2
+controls = [{node.get("Name") for node in page.iter()} for page in pages]
+assert {"Presets", "FieldOption", "IPv4Option", "IPv6Option"} <= controls[0]
+assert {"Hidden", "Note", "Category", "ItemsList"} <= controls[1]
+assert not {"Hidden", "Note", "Category"}.intersection(controls[0])
+for page in pages:
+    assert {"NewItem", "CloseManager"} <= {node.get("Click") for node in page.iter()}
+print("PASS preset list has its own page without the registration form")

@@ -2,7 +2,7 @@ using System.IO;
 
 namespace KinakoShell;
 
-internal sealed class MaskConflict() : IOException("別の起動環境でマスク設定が変更されました。再起動して最新の設定を確認してください。");
+internal sealed class MaskConflict() : IOException(Ui.Get("AnotherInstanceChangedTheMasksRestart"));
 
 internal sealed class MaskFile(string path)
 {
@@ -36,5 +36,17 @@ internal sealed class MaskFile(string path)
             snapshot = encrypted;
         }
         finally { File.Delete(tmp); }
+    }
+}
+
+// Release decrypted state only. The explicitly saved encrypted file stays intact.
+internal static class MaskSession
+{
+    public static void Clear<T>(ref List<T>? entries, ref byte[]? key, ref byte[]? salt)
+    {
+        if (key != null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+        key = salt = null;
+        entries?.Clear();
+        entries = null;
     }
 }

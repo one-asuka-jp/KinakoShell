@@ -70,7 +70,7 @@ internal sealed class SessionLog : IDisposable
 
     public static SessionLog Start(string root, DateTime start, bool screen, bool redact, Func<string,string> mask, bool events, bool raw)
     {
-        if (!events && (!redact || raw || screen)) throw new ArgumentException("ログ設定が不正です。");
+        if (!events && (!redact || raw || screen)) throw new ArgumentException(Ui.Get("InvalidLogSettings"));
         var stamp = start.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         Directory.CreateDirectory(root);
         for (int i = 0; i < 1000; i++)
@@ -91,7 +91,7 @@ internal sealed class SessionLog : IDisposable
             }
             catch { log.Dispose(); throw; }
         }
-        throw new IOException("同時刻のログフォルダが多すぎます。");
+        throw new IOException(Ui.Get("TooManyLogFoldersWithThe"));
     }
 
     static StreamWriter Open(string path) => new(new FileStream(path, FileMode.CreateNew,

@@ -36,7 +36,7 @@ public partial class MainWindow : Window
                 try{Receive(e.WebMessageAsJson);}catch(Exception ex){Status.Text=ex.Message;}
             };
             web.Navigate(page);
-        }catch(Exception ex){Status.Text="WebView2 の起動失敗";MessageBox.Show(ex.Message);}
+        }catch(Exception ex){Status.Text=Ui.Get("WebViewFailedToStart");MessageBox.Show(ex.Message);}
     }
     private void Post(string type,string data="")=>View.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new{type,data}));
     private void Receive(string json){
@@ -66,12 +66,12 @@ public partial class MainWindow : Window
                     {
                         if (!IsLoaded || closingAfterStop || session != null) return;
                         if (PrepareShell() is { } profile) Launch(profile);
-                        else End("起動を中止しました。シェルを選択してください。");
+                        else End(Ui.Get("LaunchCanceledChooseAShell"));
                     });
                 }
                 break;
             case "input":
-                if(session?.Send(Data())==false)Status.Text="入力が混み合っています。送信内容を確認してください。";
+                if(session?.Send(Data())==false)Status.Text=Ui.Get("InputQueueBusyCheckWhatWas");
                 break;
             case "copy":
                 if(Data().Length>0)Clipboard.SetText(Data());
@@ -80,8 +80,8 @@ public partial class MainWindow : Window
                 var current=session;
                 if(current==null)return;
                 var text=Clipboard.GetText();
-                if(text.Length>65536){Status.Text="貼り付けは 65,536 文字までです。";return;}
-                if(text.Any(char.IsControl)&&MessageBox.Show(this,"改行や制御文字を含みます。コマンドが実行される可能性があります。貼り付けますか？","KinakoShell",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                if(text.Length>65536){Status.Text=Ui.Get("PasteUpToCharacters");return;}
+                if(text.Any(char.IsControl)&&MessageBox.Show(this,Ui.Get("LineBreaksOrControlCharactersMay"),"KinakoShell",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                 if(session==current)Post("paste",text);
                 break;
         }
@@ -91,24 +91,25 @@ public partial class MainWindow : Window
         var target = session;
         if (target == null)
         {
-            MessageBox.Show(owner, "先に端末を起動してください。");
+            MessageBox.Show(owner, Ui.Get("StartATerminalFirst"));
             return;
         }
         if (text.Length == 0 || text.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029' ||
             char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
         {
-            MessageBox.Show(owner, "改行・制御文字・書式制御文字を含まない1行を選んでください。");
+            MessageBox.Show(owner, Ui.Get("SelectOneLineWithoutLineBreaks"));
             return;
         }
         var prompt = secret
-            ? "選択した登録値を現在の端末に入力しますか？端末の表示や履歴に残る場合があります。"
-            : "次の文字列を現在の端末に入力しますか？内容と入力先を確認してください。\n\n" + text;
-        if (MessageBox.Show(owner, prompt, "シェルへ挿入（Enter なし）", MessageBoxButton.YesNo,
+            ? Ui.Get("InsertTheStoredValueIntoThe")
+            : Ui.Get("InsertThisTextIntoTheCurrent") + text;
+        if (MessageBox.Show(owner, prompt, Ui.Get("InsertIntoShellNoEnter"), MessageBoxButton.YesNo,
             MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (secret && !owner.IsVisible) return;
         if (session == target && collecting) Post("liveInsert");
         if (session != target || !target.Send(text))
         {
-            MessageBox.Show(owner, "端末が切り替わったか、入力が混み合っています。挿入できませんでした。");
+            MessageBox.Show(owner, Ui.Get("InsertionFailedTerminalChangedOrInput"));
             return;
         }
         Activate();
@@ -125,11 +126,11 @@ public partial class MainWindow : Window
             s.Finished+=message=>Dispatcher.InvokeAsync(()=>{if(session==s)End(message);});
             s.StartLocal(profile, cols, rows);
             activeShell = profile.DisplayName;
-            RunningShell.Text = "実行中  " + activeShell;
+            RunningShell.Text = Ui.Get("Running") + activeShell;
             RunningShell.ToolTip = activeShell;
             Post("reset");
-            Stop.IsEnabled=true;Local.IsEnabled=ShellChoice.SelectedItem!=null;Local.Content="切り替え";
-            Status.Text=activeShell+" 実行中";
+            Stop.IsEnabled=true;Local.IsEnabled=ShellChoice.SelectedItem!=null;Local.Content=Ui.Get("Switch");
+            Status.Text=activeShell+Ui.Get("RunningAlt");
             View.Focus();
         }catch(Exception ex){End(ex.Message);}
     }
@@ -140,14 +141,14 @@ public partial class MainWindow : Window
         if(old!=null)_=Task.Run(old.Dispose);
         activeShell = RunningShell.Text = "";
         RunningShell.ToolTip = null;
-        Local.Content = "ローカル起動";
+        Local.Content = Ui.Get("Start");
         Stop.IsEnabled=false;Local.IsEnabled=ready && ShellChoice.SelectedItem!=null;
         Status.Text=reason;
     }
     private void EndShell(object sender,RoutedEventArgs args){
-        if(Confirm())End("端末を終了しました");
+        if(Confirm())End(Ui.Get("TerminalClosed"));
     }
-    private bool Confirm()=>session==null||MessageBox.Show(this,$"{activeShell} と実行中の子プロセスを終了しますか？" + (live == null ? "" : "\nライブ共有とログ記録も終了します。"),"KinakoShell",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+    private bool Confirm()=>session==null||MessageBox.Show(this,Ui.Get("StopAndAllItsRunningChild", activeShell) + (live == null ? "" : Ui.Get("LiveSharingAndLoggingWillAlso")),"KinakoShell",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     private bool closingAfterStop;
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e){
         if (closingAfterStop && liveFinished != null) { e.Cancel = true; return; }

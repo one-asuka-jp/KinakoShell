@@ -1,9 +1,9 @@
-<Window x:Class="KinakoShell.MainWindow"
+<Window xmlns:loc="clr-namespace:KinakoShell" x:Class="KinakoShell.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
- Title="KinakoShell  •  0.4.1" Width="1120" Height="720" MinWidth="780" MinHeight="470"
+ Title="KinakoShell  •  0.4.2 Beta" Width="1120" Height="720" MinWidth="780" MinHeight="470"
  Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}"
  FontFamily="Yu Gothic UI" FontSize="14" UseLayoutRounding="True" WindowStartupLocation="CenterScreen">
  <DockPanel>
@@ -13,11 +13,12 @@
     <DockPanel>
      <ui:SymbolIcon Symbol="WindowConsole20" FontSize="20" Foreground="{StaticResource ShellAccent}" Margin="4,0,10,0"/>
      <ComboBox Name="ShellChoice" DisplayMemberPath="DisplayName" Width="192" Margin="0,3,5,3"
-               VerticalContentAlignment="Center" AutomationProperties.Name="シェル選択"/>
-     <ui:Button Name="Local" Icon="{ui:SymbolIcon Play20}" Content="ローカル起動" Appearance="Primary" Click="LocalClick" IsEnabled="False"/>
-     <ui:Button Icon="{ui:SymbolIcon Settings20}" Content="シェル管理" Click="ManageShells"/>
-     <ui:Button Name="SaveShell" Icon="{ui:SymbolIcon Save20}" ToolTip="既定に設定" AutomationProperties.Name="既定に設定" Click="SaveDefault"/>
-     <ui:Button DockPanel.Dock="Right" Name="Stop" Icon="{ui:SymbolIcon Power20}" Content="終了" Click="EndShell" IsEnabled="False"/>
+               VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Text ChooseShell}"/>
+     <ui:Button Name="Local" Icon="{ui:SymbolIcon Play20}" Content="{loc:Text Start}" Appearance="Primary" Click="LocalClick" IsEnabled="False"/>
+     <ui:Button Icon="{ui:SymbolIcon Settings20}" Content="{loc:Text Shells}" Click="ManageShells"/>
+     <ui:Button Name="SaveShell" Icon="{ui:SymbolIcon Save20}" ToolTip="{loc:Text SetAsDefault}" AutomationProperties.Name="{loc:Text SetAsDefault}" Click="SaveDefault"/>
+     <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Globe20}" ToolTip="{loc:Text Language}" AutomationProperties.Name="{loc:Text Language}" Click="ChooseLanguage"/>
+     <ui:Button DockPanel.Dock="Right" Name="Stop" Icon="{ui:SymbolIcon Power20}" Content="{loc:Text Stop}" Click="EndShell" IsEnabled="False"/>
      <TextBlock Name="RunningShell" VerticalAlignment="Center" Foreground="{StaticResource ShellMuted}" Margin="10,0" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
    </StackPanel>
@@ -26,7 +27,7 @@
           BorderBrush="{StaticResource ShellEdge}" BorderThickness="0,1,0,0">
    <DockPanel>
     <Button Name="AccessBadge" Click="OpenViewers" Cursor="Hand"
-            AutomationProperties.Name="閲覧者管理を開く" Background="{StaticResource AccessIdle}" Foreground="White" ToolTip="クリックで拒否リスト管理を開きます。" Padding="10,5" Margin="3">
+            AutomationProperties.Name="{loc:Text OpenViewerManager}" Background="{StaticResource AccessIdle}" Foreground="White" ToolTip="{loc:Text ClickToManageDeniedViewersAlt}" Padding="10,5" Margin="3">
      <Button.Template>
       <ControlTemplate TargetType="Button">
        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
@@ -36,14 +37,14 @@
      </Button.Template>
      <StackPanel Orientation="Horizontal">
       <ui:SymbolIcon Name="AccessIcon" Symbol="EyeOff20" FontSize="16" VerticalAlignment="Center"/>
-      <TextBlock Name="AccessLabel" Text="AI 閲覧オフ" Margin="7,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock Name="AccessLabel" Text="{loc:Text AIOff}" Margin="7,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
      </StackPanel>
     </Button>
-    <ui:Button DockPanel.Dock="Right" Name="LiveButton" Icon="{ui:SymbolIcon ShareScreenStart20}" Appearance="Primary" Content="ライブ共有…" Click="ToggleLive"/>
+    <ui:Button DockPanel.Dock="Right" Name="LiveButton" Icon="{ui:SymbolIcon ShareScreenStart20}" Appearance="Primary" Content="{loc:Text ShareLive}" Click="ToggleLive"/>
     <ui:Button DockPanel.Dock="Right" Name="SwitchLiveMode" Visibility="Collapsed" IsEnabled="False" Click="ChangeLiveMode"/>
-    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Clipboard20}" Content="共有クリップボード" Click="Share" ToolTip="選択範囲または表示中の画面を確認して共有"/>
-    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon ShieldLock20}" Content="マスク管理" Click="OpenMasks"/>
-    <TextBlock Name="Status" Text="端末を準備中…" VerticalAlignment="Center" Margin="10,0" Foreground="{StaticResource ShellMuted}"
+    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Clipboard20}" Content="{loc:Text ShareClipboard}" Click="Share" ToolTip="{loc:Text ReviewAndShareTheSelectionOr}"/>
+    <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon ShieldLock20}" Content="{loc:Text MasksAlt}" Click="OpenMasks"/>
+    <TextBlock Name="Status" Text="{loc:Text PreparingTerminal}" VerticalAlignment="Center" Margin="10,0" Foreground="{StaticResource ShellMuted}"
                TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
    </DockPanel>
   </Border>
