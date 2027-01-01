@@ -1,0 +1,4 @@
+c533ef0b1148781652e54fa047e860dbb4b02b609e3eb8ca45042c17fb04eeb9  KinakoReceiver.zip
+677ac4a034d2169d0cb6b4e46141bfa1cc0d5b4dc5dd7f26c6ff64d1557759bc  KinakoShell-0.4.1-beta-source.zip
+50183c4454203082e3124e9574908288596eec088fa89bd7e7dfa21fe590efda  KinakoShell-0.4.1-beta-win-x64.zip
+62723b58b883045093bbbfcf64fd6387338c856d0cd5ae62d8ec748cd6cfaa41  KinakoViewer.zip
