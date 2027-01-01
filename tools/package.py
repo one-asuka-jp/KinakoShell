@@ -1,4 +1,4 @@
-"""Package the framework-dependent 0.35.3 builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.4.1 builds. See PACKAGING.md."""
 import hashlib
 import sys
 from pathlib import Path
@@ -35,7 +35,7 @@ def package(name, entries):
     return path.read_bytes()
 
 
-viewer = files(root, "LICENSE ARCHITECTURE.md viewer.py AI-SETUP.md AI-PROMPT.md SECURITY.md AUTH.md CHAT.md")
+viewer = files(root, "LICENSE CHANGELOG.md ARCHITECTURE.md viewer.py AI-SETUP.md AI-PROMPT.md SECURITY.md AUTH.md CHAT.md")
 receiver = {**viewer, **files(root, "RECEIVER-SETUP.md LIVE.md MASKS.md setup_serve.py PORTS.md"),
             **files(recv, "Receiver.dll Receiver.deps.json Receiver.runtimeconfig.json")}
 windows = files(win, """
@@ -56,7 +56,7 @@ windows.update(viewer)
 out.mkdir(parents=True, exist_ok=False)
 windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)
 windows["Viewer/KinakoViewer.zip"] = package("KinakoViewer.zip", viewer)
-package("KinakoShell-0.35.3-beta-win-x64.zip", windows)
+package("KinakoShell-0.4.1-beta-win-x64.zip", windows)
 with (out / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as manifest:
     for path in sorted(out.glob("*.zip")):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=manifest)

@@ -31,10 +31,44 @@ internal static class LiveMask
         System.Text.RegularExpressions.RegexOptions.CultureInvariant |
         System.Text.RegularExpressions.RegexOptions.NonBacktracking);
 
+    // Hide through end of line even when the value or URL is still being drawn.
+    static readonly System.Text.RegularExpressions.Regex Sensitive = new(
+        """gh[pousr]_|github_pat_|AKIA|(?i:--password)(?:[ =]|$)""",
+        System.Text.RegularExpressions.RegexOptions.NonBacktracking |
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    static readonly System.Text.RegularExpressions.Regex Authority = new(
+        """://[^/\s?#]*""", System.Text.RegularExpressions.RegexOptions.NonBacktracking);
+
+    static int CredentialUrl(string line)
+    {
+        foreach (System.Text.RegularExpressions.Match match in Authority.Matches(line))
+        {
+            var host = match.ValueSpan[3..];
+            if (host.Contains('@')) return match.Index;
+            if (!host.Contains(':')) continue;
+            // A bracketed IPv6 literal can contain several colons.
+            if (host.StartsWith("[") && host.IndexOf(']') is int end && end > 0 &&
+                System.Net.IPAddress.TryParse(host[1..end], out _))
+            {
+                host = host[(end + 1)..];
+                if (host.IsEmpty) continue;
+                if (host[0] != ':') return match.Index;
+            }
+            var port = host[(host.IndexOf(':') + 1)..];
+            if (!ushort.TryParse(port, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out _)) return match.Index;
+        }
+        return -1;
+    }
+
     static void ProtectLines(string input, string plain, List<int> positions, int[] delta,
         IEnumerable<string> prefixes, bool clipped)
     {
         var extra = prefixes.Where(x => !string.IsNullOrEmpty(x)).ToArray();
+        bool privateKey = false;
+        bool possibleBody = clipped;
+        int blockStart = 0;
         int left = 0, index = 0;
         while (left < input.Length)
         {
@@ -43,18 +77,39 @@ internal static class LiveMask
             int begin = index;
             while (index < positions.Count && positions[index] < right) index++;
             int hide = right;
-            if (left == 0 && clipped) hide = left;
-            else if (index > begin)
+            if (index > begin)
             {
                 var line = plain.Substring(begin, index - begin);
                 var m = Credential.Match(line);
                 if (m.Success) hide = positions[begin + m.Index + m.Length - 1] + 1;
+                int url = CredentialUrl(line);
+                if (url >= 0) hide = Math.Min(hide, positions[begin + url]);
+                var sensitive = Sensitive.Match(line);
+                if (sensitive.Success) hide = Math.Min(hide, positions[begin + sensitive.Index]);
+                bool keyMarker = line.Contains("PRIVATE KEY-----", StringComparison.Ordinal);
+                if (keyMarker && line.Contains("-----BEGIN ", StringComparison.Ordinal)) privateKey = true;
+                // A screen can start inside a PEM block, even without the clipped flag.
+                bool encoded = line.Trim().All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=');
+                if (encoded && (possibleBody || line.Trim().Length is 64 or 70 or 76))
+                {
+                    possibleBody = true;
+                    hide = left;
+                }
+                else possibleBody = false;
+                if (privateKey) hide = left;
+                if (keyMarker && line.Contains("-----END ", StringComparison.Ordinal))
+                {
+                    if (!privateKey) { delta[blockStart]++; delta[right]--; }
+                    privateKey = false;
+                    blockStart = right + 1;
+                }
                 foreach (string prefix in extra)
                 {
                     int pos = line.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
                     if (pos >= 0) hide = Math.Min(hide, positions[begin + pos + prefix.Length - 1] + 1);
                 }
             }
+            if (left == 0 && clipped) hide = left;
             if (hide < right) { delta[hide]++; delta[right]--; }
             left = right + 1;
         }

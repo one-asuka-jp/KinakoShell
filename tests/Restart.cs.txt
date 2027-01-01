@@ -9,7 +9,7 @@ for (int i = 0; i < 20; i++)
 {
     await using var server = await LiveReceiver.OpenLocalAsync(default);
     string id = Guid.NewGuid().ToString("N");
-    if (!server.Start(id) || !server.Update(id, "test")) throw new Exception("Start");
+    if (!server.Start(id, 10, new()) || !server.Update(id, "test")) throw new Exception("Start");
     http.DefaultRequestHeaders.Authorization = new("Bearer", old);
     if ((await http.GetAsync("tail")).StatusCode != HttpStatusCode.Unauthorized) throw new Exception("Old token");
     http.DefaultRequestHeaders.Authorization = null;

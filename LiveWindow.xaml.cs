@@ -85,7 +85,7 @@ public partial class LiveWindow : Window
             int.TryParse(text.Trim(), System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out port)
             && port is >= 1 and <= 65535 and not 18741 and not 18742;
-        if (!ParsePort(ReadBox.Text, out var readPort) || !ParsePort(WriteBox.Text, out var writePort)
+        if (!ParsePort(ReadBox.Text, out var readPort) || !ParsePort(RemoteMode.IsChecked == true ? WriteBox.Text : "18744", out var writePort)
             || (RemoteMode.IsChecked == true && readPort == writePort))
         {
             MessageBox.Show(this, "ポートは 1～65535 の整数で指定してください。18741・18742 は内部用です。Ubuntu では別々の番号を使用してください。");
@@ -115,6 +115,7 @@ public partial class MainWindow
     private readonly StringBuilder recent = new();
     private bool collecting, clipped;
     string liveGeneration = "";
+    private void ChangeLiveMode(object sender, RoutedEventArgs e) => panels?.SwitchMode(this);
     private void ClearRecent() => ClearRecent(false);
     private void ClearRecent(bool initial)
     {
@@ -188,11 +189,36 @@ public partial class MainWindow
             { Timeout = TimeSpan.FromSeconds(3) };
         LiveReceiver? local = null;
         bool started = false;
+        PublisherLedger? ledger = null;
         async Task<bool> Manage(LiveReceiver.Decision decision)
         {
-            if (local != null) return local.Manage(id, decision);
-            using var response = await client.PostAsJsonAsync($"https://{host}:{dialog.WritePort}/v4/manage", decision, cancel.Token);
-            return response.StatusCode == System.Net.HttpStatusCode.NoContent;
+            if (ledger == null || cancel.IsCancellationRequested) return false;
+            bool restrict = decision.Action is "ban" or "revoke";
+            try
+            {
+                // A failed synchronization must never silently undo a local restriction.
+                if (restrict) ledger.Record(decision);
+                bool ok;
+                if (local != null) ok = local.Manage(id, decision);
+                else
+                {
+                    using var response = await client.PostAsJsonAsync($"https://{host}:{dialog.WritePort}/v4/manage", decision, cancel.Token);
+                    ok = response.StatusCode == System.Net.HttpStatusCode.NoContent;
+                }
+                if (cancel.IsCancellationRequested) return false;
+                if (!ok && restrict) throw new InvalidOperationException("制限の同期に失敗しました。");
+                if (ok && !restrict) ledger.Record(decision, decision.Test);
+                return ok;
+            }
+            catch
+            {
+                if (live == cancel)
+                {
+                    Status.Text = "台帳の保存または同期を確認できないため共有停止";
+                    cancel.Cancel();
+                }
+                throw;
+            }
         }
         async Task<LiveReceiver.Activity> Send(HttpMethod method, string? value, CancellationToken ct, string route = "v4/session")
         {
@@ -200,23 +226,30 @@ public partial class MainWindow
             if (value != null) request.Content = new StringContent(value, Encoding.UTF8);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct);
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
-                throw new HttpRequestException($"HTTP {(int)response.StatusCode} (Ubuntu Receiver 0.33 が必要です)", null, response.StatusCode);
+                throw new HttpRequestException($"HTTP {(int)response.StatusCode} (Ubuntu Receiver 0.4.1 が必要です)", null, response.StatusCode);
             return await response.Content.ReadFromJsonAsync<LiveReceiver.Activity>(ct)
                 ?? throw new InvalidOperationException("Receiver 応答が空です");
         }
         try
         {
+            ledger = new PublisherLedger();
             if (dialog.LocalMode.IsChecked == true)
             {
                 local = await LiveReceiver.OpenLocalAsync(cancel.Token);
-                started = local.Start(id, minutes);
+                started = local.Start(id, minutes, ledger.Snapshot());
             }
             else
             {
                 client.DefaultRequestHeaders.Authorization = new("Bearer", dialog.Secret.Password);
                 dialog.Secret.Clear();
                 client.DefaultRequestHeaders.Add("X-Session", id);
-                await Send(HttpMethod.Post, null, cancel.Token, $"v5/start?minutes={minutes}");
+                var root = $"https://{host}:{dialog.WritePort}/v6";
+                using var legacy = await client.GetAsync(root + "/legacy", cancel.Token);
+                if (!legacy.IsSuccessStatusCode) throw new InvalidOperationException("旧台帳の取得失敗。Receiver 0.4.1 と書き込みキーを確認してください。");
+                var keys = await legacy.Content.ReadFromJsonAsync<Dictionary<string,LiveReceiver.Registration>>(cancel.Token);
+                ledger.Import(root, keys ?? throw new InvalidOperationException("旧台帳の応答が空です。"));
+                using var sync = await client.PostAsJsonAsync($"{root}/start?minutes={minutes}", ledger.Snapshot(), cancel.Token);
+                sync.EnsureSuccessStatusCode();
                 started = true;
             }
             cancel.Token.ThrowIfCancellationRequested();
@@ -242,6 +275,7 @@ public partial class MainWindow
             }
             panels = new LivePanels(host, dialog.ReadPort, dialog.WritePort, id, local != null, StopLive, Masks.Managing || dialog.Review.IsChecked == true, ClearRecent,
                 ShowAccess, Manage);
+            panels.LoadBlacklist = () => Task.FromResult<Dictionary<string,string>?>(ledger.Banned());
             LiveButton.Content = "共有停止";
             Masks.Sharing = true;
             panels.TimeRequested += value =>
@@ -254,6 +288,12 @@ public partial class MainWindow
             panels.DraftDiscarded += () => Record(l => l.Write("随時確認の記録範囲を破棄"));
             if (events) panels.MaskAudit += (action, count) => Record(l => l.Audit(action, count));
             panels.Protect += command => Post(command);
+            panels.ModeChanged += (caption, enabled) =>
+            {
+                SwitchLiveMode.Content = caption;
+                SwitchLiveMode.IsEnabled = enabled;
+            };
+            SwitchLiveMode.Visibility = Visibility.Visible;
             panels.Show();
             var chat = new ChatPane(async message =>
             {
@@ -291,7 +331,7 @@ public partial class MainWindow
                     }
                     catch (HttpRequestException ex) when (replace && ex.StatusCode == System.Net.HttpStatusCode.NotFound)
                     {
-                        panels.TimeResult("変更できません。Ubuntu Receiver を 0.33 に更新してください。");
+                        panels.TimeResult("変更できません。Ubuntu Receiver を 0.4.1 に更新してください。");
                         continue;
                     }
                     cancel.Token.ThrowIfCancellationRequested();
@@ -344,6 +384,8 @@ public partial class MainWindow
             collecting = false;
             ClearRecent();
             panels?.Finish();
+            SwitchLiveMode.Visibility = Visibility.Collapsed;
+            SwitchLiveMode.IsEnabled = false;
             panels = null;
             LiveButton.IsEnabled = false;
             LiveButton.Content = "停止中";
@@ -373,6 +415,7 @@ public partial class MainWindow
             });
             if (logFailed) Status.Text += "（ログ保存失敗）";
             Masks.Sharing = false;
+            ledger?.Dispose();
             live = null;
             liveFinished.TrySetResult();
             liveFinished = null;

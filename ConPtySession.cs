@@ -18,6 +18,7 @@ public sealed class ConPtySession : IDisposable
     private SafeFileHandle outputRead = new(IntPtr.Zero, true);
     private Process? process;
     private int disposed;
+    private Task? outputReader;
     private readonly Channel<string> input = Channel.CreateBounded<string>(2048);
     public event Action<string>? OutputReceived;
     public event Action<string>? Finished;
@@ -35,14 +36,14 @@ public sealed class ConPtySession : IDisposable
         }
         process=StartIsolated(exe,command,cwd);
         var child=process;
-        var reader=Task.Run(ReadOutput);
+        var reader=outputReader=Task.Run(ReadOutput);
         _=Task.Run(WriteLoop);
         _=Task.Run(async ()=>{
             try{
                 await child.WaitForExitAsync();
                 var code=child.ExitCode;
                 Dispose();
-                await Task.WhenAny(reader,Task.Delay(2000)); Finished?.Invoke($"プロセス終了 (code {code})");
+                await reader; Finished?.Invoke($"プロセス終了 (code {code})");
             }catch(Exception ex){if(disposed==0) Finished?.Invoke(ex.Message);}
         });
     }
@@ -72,6 +73,7 @@ public sealed class ConPtySession : IDisposable
             while((count=reader.Read(chars,0,chars.Length))>0)
                 OutputReceived?.Invoke(new string(chars,0,count));
         }catch(Exception ex){if(disposed==0)Finished?.Invoke(ex.Message);}
+        finally { outputRead.Dispose(); }
     }
 
     public void Dispose(){
@@ -85,7 +87,8 @@ public sealed class ConPtySession : IDisposable
             if(pseudoConsole!=IntPtr.Zero)ClosePseudoConsole(pseudoConsole);
             pseudoConsole=IntPtr.Zero;
         }
-        outputRead.Dispose();
+        // Once started, the reader owns the pipe until EOF, including during shutdown.
+        if(outputReader is null) outputRead.Dispose();
     }
     private static void CreatePipePair(out SafeFileHandle read, out SafeFileHandle write)
     {
@@ -154,7 +157,6 @@ public sealed class ConPtySession : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, nuint attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returnedSize);
     [DllImport("kernel32.dll")] private static extern void DeleteProcThreadAttributeList(IntPtr list);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CreateProcess(string? applicationName, System.Text.StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, int flags, IntPtr environment, string? currentDirectory, ref STARTUPINFOEX startupInfo, out PROCESS_INFORMATION information);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool WriteFile(IntPtr file, byte[] buffer, uint bytesToWrite, out uint bytesWritten, IntPtr overlapped);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
 }
 

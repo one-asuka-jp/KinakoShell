@@ -5,7 +5,7 @@ t.open(document.getElementById('term'));
 const host=window.chrome.webview;
 function resize(){fit.fit();host.postMessage({type:'size',cols:t.cols,rows:t.rows});}
 new ResizeObserver(resize).observe(document.body);
-let live, enterKey=false, composing=false;
+let pasting=false, live, enterKey=false, composing=false;
 t.onResize(({cols,rows})=>live?.screen.resize(cols,rows));
 document.addEventListener('compositionstart',()=>{ composing=true; live?.input(''); },true);
 document.addEventListener('compositionend',()=>{ composing=false; },true);
@@ -15,7 +15,7 @@ t.onKey(({domEvent:e})=>{
  queueMicrotask(()=>enterKey=false);
 });
 t.onData(data=>{
- live?.input(data,enterKey && data==='\r');
+ live?.input(data,enterKey && data==='\r',false,pasting);
  enterKey=false;
  host.postMessage({type:'input',data});
 });
@@ -32,7 +32,10 @@ t.attachCustomKeyEventHandler(e=>{
 document.addEventListener('paste',e=>{e.preventDefault();e.stopImmediatePropagation();host.postMessage({type:'paste'});},true);
 host.addEventListener('message',({data:m})=>{
  if(m.type==='reset'){t.reset();t.clear();resize();t.focus();}
- if(m.type==='paste')t.paste(m.data);
+ if(m.type==='paste'){
+  pasting=true;
+  try { t.paste(m.data); } finally { pasting=false; }
+ }
  const initial=m.type==='liveStart' || m.type==='reviewStart';
  if(initial || m.type==='liveReset' || m.type==='reviewReset'){
   const review=m.type==='reviewReset' || m.type==='reviewStart';

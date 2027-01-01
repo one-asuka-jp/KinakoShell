@@ -9,7 +9,7 @@ internal sealed partial class LivePanels
 {
     static readonly Brush Light = Brushes.AliceBlue;
     readonly Window access = Panel("KinakoShell  |  認証情報", 580, 520);
-    readonly Window viewers = Panel("KinakoShell  |  閲覧者管理", 970, 580);
+    readonly Window viewers = Panel("KinakoShell  |  閲覧者管理", 1154, 580);
 
     readonly Window monitor = Panel("KinakoShell  |  ライブモニター", 840, 620);
     readonly TextBox key = Field();
@@ -201,18 +201,7 @@ internal sealed partial class LivePanels
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (!finished && Full) Protect?.Invoke(protection == "hold" ? "liveResume" : "liveHold");
         };
-        toggle.Click += (_,_) =>
-        {
-            if (Masks.Managing) return;
-            if (review && MessageBox.Show(monitor, "未公開の履歴を破棄し、登録済み文字列を自動マスクして今後の出力を配信しますか？",
-                "フルライブに切り替え", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            if (finished || Masks.Managing) return;
-            history = "";
-            review = !review;
-            protection = "";
-            clear();
-            ResetView();
-        };
+        toggle.Click += (_,_) => SwitchMode(monitor);
         hold.Click += (_,_) => ResetView();
         discard.Click += (_,_) =>
         {
@@ -374,6 +363,20 @@ internal sealed partial class LivePanels
         viewers.Focus();
     }
 
+    public event Action<string,bool>? ModeChanged;
+    public void SwitchMode(Window owner)
+    {
+        if (finished || pending || Masks.Managing) return;
+        if (review && MessageBox.Show(owner, "未公開の履歴を破棄し、登録済み文字列を自動マスクして今後の出力を配信しますか？",
+            "フルライブに切り替え", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (finished || pending || Masks.Managing) return;
+        history = "";
+        review = !review;
+        protection = "";
+        clear();
+        ResetView();
+    }
+
     void ResetView()
     {
         originalDraft = nextOriginal = null;
@@ -408,6 +411,7 @@ internal sealed partial class LivePanels
         if (Masks.Managing && !pending && showMarks.IsChecked != true) mode.Text = "閲覧禁止 • マスク管理中   " +
             (editing ? "編集中" : "対象を選択してマスクできます");
         toggle.IsEnabled = !pending && !Masks.Managing;
+        ModeChanged?.Invoke((string)toggle.Content, toggle.IsEnabled);
         restoreDraft.Visibility = review && !editing && approved == null && originalDraft != null
             ? Visibility.Visible : Visibility.Collapsed;
         restoreDraft.IsEnabled = !pending;
@@ -554,7 +558,7 @@ internal sealed partial class LivePanels
         finished = true;
         Masks.ManagementChanged -= ManagementChanged;
         Masks.Preview("");
-        testWindow?.Close();
+        foreach (var window in testWindows.ToArray()) window.Close();
         output.IsUndoEnabled = false;
         originalDraft = nextOriginal = null;
         sessionId = "";

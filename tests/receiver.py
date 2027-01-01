@@ -35,12 +35,20 @@ def req(path, status, method='GET', body=b'', headers=None, admin=False):
     if status!=200: assert not payload
     return json.loads(payload) if payload else None
 
+ledger = {}
+def sync(minutes=10,status=200):
+    return req(f'/v6/start?minutes={minutes}',status,'POST',json.dumps(ledger),{'Content-Type':'application/json'},True)
+
 def control(method='PUT',body=b'first'):
+    if method=='POST': return sync()
     return req('/v4/session',200,method,body,admin=True)
 
-def manage(i,action,status=204):
-    data=dict(fingerprint=fingerprint(keys[i]),action=action,name='VM'+str(i))
+def manage(i,action,status=204,name=None):
+    data=dict(fingerprint=fingerprint(keys[i]),action=action,name='VM'+str(i) if name is None else name)
     req('/v4/manage',status,'POST',json.dumps(data),{'Content-Type':'application/json'},True)
+
+    if status==204 and action in ('register','registerApprove','ban','revoke','unban'):
+        ledger[data['fingerprint']] = dict(name=data['name'],policy={'ban':'banned','revoke':'revoked'}.get(action,'known'))
 
 def signature(i,path):
     return signed(keys[i],read,req('/challenge',200),path,'same-label')
@@ -66,7 +74,12 @@ try:
     req('/v3/session',404,'POST',admin=True)
     req('/v4/session',404,'POST',headers={'X-Session':read,'Authorization':'Bearer '+read})
     def timed(route, minutes, status=200):
+        if route=='start': return sync(minutes,status)
         return req(f'/v5/{route}?minutes={minutes}', status, 'POST', admin=True)
+    req('/v5/start?minutes=10',404,'POST',admin=True)
+    req('/v4/session',409,'POST',admin=True)
+    req('/v6/legacy',404)
+    assert req('/v6/legacy',200,admin=True)=={}
     timed('start',5,400)
     timed('start',1441,400)
     timed('extend',10,409)
@@ -94,7 +107,8 @@ try:
     assert control('PATCH')['viewers']==[]
     get(0,202)
     get(1,202)
-    get(2,202)
+    req('/tail',202,headers={**signature(2,'/tail'),'X-Kinako-Test':'1'})
+    assert not next(v for v in control('PATCH')['viewers'] if v['fingerprint']==fingerprint(keys[2]))['test']
     assert len(control('PATCH')['viewers'])==3
     manage(0,'approve',409)
     for i in [0,1]:
@@ -142,6 +156,9 @@ try:
         changed=event(connection)
         assert changed['expiresAt']!=old['expiresAt'] and changed['revision']==old['revision']
     assert control()['reads']==2
+    extra=get(0,200,"/events")
+    assert frame(extra)=="first"
+    get(0,429,"/events")
     print('PASS deadline SSE without read inflation')
     control('PATCH')
     assert a.read()==b'' and b.read()==b''
@@ -167,17 +184,50 @@ try:
     a=get(0,200,'/events')
     b=get(1,200,'/events')
     assert frame(a)==frame(b)=='first'
+    def viewer0():
+        return next(v for v in control()['viewers'] if v['fingerprint']==fingerprint(keys[0]))
+    before=viewer0()
+    manage(0,'register',409,name='   ')
+    manage(0,'register',name='Renamed')
+    after=viewer0()
+    assert after['name']=='Renamed' and after['state']=='approved'
+    assert before['approvedAt']==after['approvedAt'] and after['active']==1
     manage(0,'disconnect')
+    manage(0,'register',name='Updated')
+    assert viewer0()['state']=='pending' and viewer0()['name']=='Updated'
+    print('PASS rename while streaming and pending')
     post(0,'again',202)
     get(0,202)
     manage(0,'approve')
     control(body=b'second')
     assert a.read()==b'' and frame(b)=='second'
-    manage(1,'ban')
+    manage(2,'restore')
+    restored=next(v for v in control('PATCH')['viewers'] if v['fingerprint']==fingerprint(keys[2]))
+    assert restored['state']=='unknown'
+    manage(2,'registerApprove')
+    manage(2,'registerApprove',409)
+    assert any(v['state']=='approved' and v['approvedAt'] and v['name']=='VM2' for v in control('PATCH')['viewers'])
+    manage(2,'reject')
+    manage(2,'revoke',409)
+    manage(2,'allowAgain')
+    manage(2,'allowAgain',409)
+    manage(1,'reject')
     assert b.read()==b''
     get(1,403)
+    manage(1,'revoke',409)
+    manage(1,'restore')
+    get(1,202)
+    manage(1,'reject')
+    get(1,403)
+    manage(1,'ban')
+    manage(1,'allowAgain',409)
+    get(1,403)
     get(1,403,'/chat')
+    manage(1,'register',409)
+    manage(0,'revoke',409)
+    manage(0,'ban')
     manage(0,'revoke')
+    manage(0,'register',409)
     post(0,'again',403)
     get(0,403)
     manage(0,'unban',409)
@@ -185,6 +235,20 @@ try:
     read=secrets.token_hex(32)
     control('POST')
     assert control()['chat']==[]
+    assert req('/v5/blacklist',200,admin=True)=={fingerprint(keys[1]):'VM1'}
+    manage(0,'unban',409)
+    manage(1,'unban')
+    get(4,202)
+    manage(4,'reject')
+    get(4,403)
+    manage(4,'ban')
+    manage(4,'revoke')
+    manage(4,'unban',409)
+    get(4,403)
+    print('PASS blacklist-only revocation with and without a viewer row')
+    assert req('/v5/blacklist',200,admin=True)=={}
+    get(1,202)
+    manage(1,'ban')
     control('DELETE')
     print('PASS signed requests, replay, approval, session rejection, isolated disconnect and blocking')
     proc.terminate()
@@ -192,9 +256,12 @@ try:
     read=secrets.token_hex(32)
     proc=start()
     control('POST')
+    assert req('/v6/legacy',200,admin=True)=={}
     get(0,403)
     get(1,403)
     get(2,202)
+    assert control('PATCH')['viewers'][-1]['state']=='pending'
+    get(3,202)
     assert control('PATCH')['viewers'][-1]['state']=='unknown'
     manage(1,'unban')
     get(1,202)
@@ -230,6 +297,10 @@ try:
     time.sleep(5.2)
     assert review()['reviewClosed']
     print('PASS unattended review timeout despite heartbeats')
+    for _ in range(60): req("/challenge",200,headers={"X-Forwarded-For":"100.64.0.1"})
+    req("/challenge",429,headers={"X-Forwarded-For":"100.64.0.1"})
+    req("/challenge",200,headers={"X-Forwarded-For":"100.64.0.2"})
+    print("PASS separate challenge budgets")
 finally:
     proc.terminate()
     proc.wait(timeout=5)

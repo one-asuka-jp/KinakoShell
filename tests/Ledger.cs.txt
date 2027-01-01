@@ -1,0 +1,27 @@
+using KinakoShell;
+using System.Text.Json;
+if (!OperatingSystem.IsLinux()) throw new Exception("Run in isolated Linux test environment");
+var temp = Directory.CreateTempSubdirectory();
+Environment.SetEnvironmentVariable("XDG_DATA_HOME",temp.FullName);
+if (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)!=temp.FullName) throw new Exception();
+var dir = Directory.CreateDirectory(Path.Combine(temp.FullName,"KinakoShell")).FullName;
+var a = new string('A',64);
+var b = new string('B',64);
+var legacy = new Dictionary<string,LiveReceiver.Registration> { [a]=new("A","banned"), [b]=new("B","known") };
+File.WriteAllText(Path.Combine(dir,"viewer-keys.json"),JsonSerializer.Serialize(legacy));
+var remote = new Dictionary<string,LiveReceiver.Registration> { [a]=new("A","known"), [b]=new("B","revoked") };
+using (var ledger = new PublisherLedger())
+{
+    ledger.Import("remote",remote);
+    if (!ledger.Banned().ContainsKey(a) || ledger.Snapshot()[b].Policy!="revoked") throw new Exception();
+    try { using var other = new PublisherLedger(); throw new Exception(); } catch (IOException) {}
+    ledger.Record(new(a,"unban"));
+    ledger.Record(new(a,"approve"));
+}
+using (var ledger = new PublisherLedger())
+{
+    ledger.Import("remote",remote);
+    if (ledger.Banned().Count!=0 || ledger.Snapshot()[b].Policy!="revoked") throw new Exception();
+    if (!File.ReadAllText(Path.Combine(dir,"publisher-ledger.json")).Contains("approve")) throw new Exception();
+}
+Console.WriteLine("PASS migration, lock, revocation, history and unban across reopen");

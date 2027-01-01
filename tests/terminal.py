@@ -24,7 +24,7 @@ with sync_playwright() as p:
     # Serve only bundled assets in memory, with no network requests.
     assets = {"/" + f.name: f for f in page_file.parent.iterdir() if f.is_file()}
     page.route("https://terminal.invalid/**", lambda route: route.fulfill(
-        path=assets[route.request.url.removeprefix("https://terminal.invalid")]))
+        path=assets[route.request.url.split("?")[0].removeprefix("https://terminal.invalid")]))
     page.goto("https://terminal.invalid/index.html")
     page.set_default_timeout(4000)
     def wait_until(expression):
@@ -83,6 +83,18 @@ with sync_playwright() as p:
     page.keyboard.press('Enter')
     page.evaluate(r"reply('out','\r\nresult\r\n')")
     wait_until("messages.some(m=>m.type==='liveFrame' && m.data.includes('result'))")
+    page.evaluate("reply('liveResume')")
+    page.keyboard.type("x")
+    page.evaluate(r"reply('out','x')")
+    page.keyboard.press("Enter")
+    page.evaluate(r"reply('out','\x1b[2;1Hcursor-result')")
+    wait_until("messages.some(m=>m.type==='liveFrame' && m.data.includes('cursor-result')) && !live.mode")
+    page.keyboard.type("y")
+    page.evaluate(r"reply('out','OLD_SECRET\r\nredraw')")
+    assert page.evaluate("live.mode==='auto'")
+    page.keyboard.press("Enter")
+    page.evaluate(r"reply('out','\r\nafter-redraw')")
+    wait_until("messages.some(m=>m.type==='liveFrame' && m.data==='after-redraw') && !live.mode")
     page.evaluate("reply('liveInsert'); reply('out','OLD_SECRET')")
     page.keyboard.press('Control+c')
     page.evaluate(r"reply('out','^C\r\nnext>')")
@@ -104,7 +116,15 @@ with sync_playwright() as p:
     assert page.evaluate("!live.waiting")
     page.evaluate("document.dispatchEvent(new CompositionEvent('compositionend')); reply('liveResume')")
     page.evaluate(r"reply('paste','first\nsecond')")
-    assert page.evaluate("live.mode==='hold'")
+    page.evaluate(r"reply('out','line-one\r\nline-two\r\nlast')")
+    page.wait_for_timeout(350)
+    assert page.evaluate("live.mode==='auto' && !messages.some(m=>m.type==='liveFrame' && m.data.includes('line-one'))")
+    page.keyboard.press("Enter")
+    page.evaluate(r"reply('out','\r\nline-three\r\n')")
+    wait_until("messages.some(m=>m.type==='liveFrame' && m.data.includes('line-one') && m.data.includes('line-two') && m.data.includes('line-three')) && !live.mode")
+    page.evaluate(r"reply('liveReset','again'); reply('paste','first\nsecond\n'); reply('out','first\r\n'); reply('out','second\r\n')")
+    wait_until("messages.some(m=>m.id==='again' && m.data.includes('first') && m.data.includes('second')) && !live.mode")
+    page.evaluate("reply('liveHold')")
     page.evaluate("reply('liveReset','review'); reply('out','OLD_SECRET')")
     assert page.evaluate("live.mode==='hold'")
     page.wait_for_timeout(300)
@@ -112,6 +132,22 @@ with sync_playwright() as p:
     page.evaluate("reply('liveResume'); reply('out','new draft')")
     wait_until("messages.some(m=>m.id==='review' && m.data==='new draft')")
     page.evaluate("reply('liveReset','')")
+    for ending in ("", "\r\n"):
+        key = "review-auto" if ending else "review-enter"
+        page.evaluate(r"""([key,ending])=>{
+          reply('reviewReset',key);
+          reply('out','prior\r\n');
+          reply('paste','one\r\ntwo\r\nthree'+ending);
+          reply('out','one\r\n');
+          reply('out','two\r\nthree');
+        }""", [key,ending])
+        if not ending:
+            page.wait_for_timeout(350)
+            assert page.evaluate("live.mode==='auto' && !messages.some(m=>m.id==='review-enter' && m.data.includes('three'))")
+            page.keyboard.press('Enter')
+        page.evaluate(r"reply('out','\r\ndone')")
+        wait_until(f"live.review && messages.some(m=>m.id==='{key}' && m.type==='liveFrame' && m.data.includes('prior\\none\\ntwo\\nthree\\ndone'))")
+    print("PASS multiline review with and without trailing CRLF")
     page.evaluate("reply('reviewReset','draft'); reply('out','initial')")
     wait_until("messages.some(m=>m.id==='draft' && m.data==='initial')")
     page.keyboard.press("Control+r")

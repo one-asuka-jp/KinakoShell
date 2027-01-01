@@ -6,6 +6,20 @@ static void Check(string expected, string input, params string[] patterns)
     if (actual != expected) throw new Exception($"Mismatch: expected length {expected.Length}, actual {actual.Length}");
 }
 
+Check("[MASKED]\n[MASKED]\n[MASKED]\nok", "-----BEGIN RSA PRIVATE KEY-----\nsample\n-----END RSA PRIVATE KEY-----\nok");
+Check("[MASKED]\n[MASKED]", "-----BEGIN PRIVATE KEY-----\nsample");
+Check("echo [MASKED]", "echo ghp_example");
+Check("[MASKED]", "AKIAEXAMPLE");
+Check("cmd [MASKED]", "cmd --password example");
+Check("https[MASKED]", "https://demo:example@host");
+Check("https://example.test:18743/tail", "https://example.test:18743/tail");
+Check("https://[::1]:18743/", "https://[::1]:18743/");
+Check("https[MASKED]", "https://demo:1234@host:1234/path");
+Check("https[MASKED]", "https://demo:partial");
+Check("[MASKED]\nok", "DEMO1\nDEMO2\n-----END PRIVATE KEY-----\nok");
+if (LiveMask.Filter("DEMO1\nDEMO2\n-----END PRIVATE KEY-----",[],clipped:true).Contains("DEMO") ||
+    LiveMask.Filter("DEMO1\nDEMO2",[],clipped:true).Contains("DEMO")) throw new Exception("partial PEM");
+Check("[MASKED]\n[MASKED]",new string('A',64)+"\npartial");
 var demoDraft = MonitorText.Review("", "echo API_TOKEN=DEMO_SECRET_12345\nAPI_TOKEN=DEMO_SECRET_12345\ncustom", false,
     (s,c,r) => LiveMask.Filter(s, ["custom"], clipped:c, report:r));
 if (demoDraft.Text != "echo API_TOKEN=[MASKED]\nAPI_TOKEN=[MASKED]\n[MASKED]" ||

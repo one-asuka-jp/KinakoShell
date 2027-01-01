@@ -31,13 +31,13 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
     private bool blocked;
     private DateTimeOffset? lastRead;
     internal record Viewer(string Login, string Address, DateTimeOffset Last, long Tail, long Events, int Active, bool Test = false,
-        string Code = "", string Label = "", string Fingerprint = "", string State = "", string Name = "", [property: System.Text.Json.Serialization.JsonIgnore] long Seen = -1);
+        string Code = "", string Label = "", string Fingerprint = "", string State = "", string Name = "", [property: System.Text.Json.Serialization.JsonIgnore] long Seen = -1, DateTimeOffset? RequestedAt = null, DateTimeOffset? ApprovedAt = null);
     private long viewerNumber;
     internal record Activity(int Streams, long Reads, DateTimeOffset? LastRead, int Seconds, Viewer[]? Viewers, int Failures, ChatLine[]? Chat = null, bool ReviewClosed = false);
     readonly List<Viewer> viewers = new();
 
     // Serve metadata is informational only. Loopback callers can supply their own headers.
-    static (string Login, string Address, bool Test, string Label) Source(HttpContext context)
+    static (string Login, string Address, string Label) Source(HttpContext context)
     {
         var headers = context.Request.Headers;
         var login = headers["Tailscale-User-Login"].ToString();
@@ -49,7 +49,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
         var label = headers["X-Kinako-Viewer"].ToString();
         if (label.Length > 32 || label.Any(c => !char.IsAsciiLetterOrDigit(c) && !"-_.".Contains(c)))
             label = "";
-        return (login, address, headers["X-Kinako-Test"].ToString() == "1", label);
+        return (login, address, label);
     }
 
     void Record(string hash, long? delivered = null, bool sse = false, int active = 0)
@@ -108,12 +108,14 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
         reviewUntil = null;
         text = "";
         viewers.Clear();
+        registry.Clear();
         chat.Clear();
         chatId = 0;
         lastPost.Clear();
         challenges.Clear();
         newKeys.Clear();
         issued.Clear();
+        rejected.Clear();
         epochs.Clear();
         failures = 0;
         streams = 0;
@@ -129,7 +131,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
 
     public LiveReceiver(string? writeKey = null)
     {
-        LoadKeys();
+
         var builder = WebApplication.CreateSlimBuilder(Array.Empty<string>());
         builder.Configuration.Sources.Clear();
         builder.Logging.ClearProviders();
@@ -148,7 +150,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             IResult result = Results.NotFound();
             if (context.Connection.LocalPort == ReadPort)
             {
-                if (req.Method == "GET" && req.Path == "/challenge") result = Challenge();
+                if (req.Method == "GET" && req.Path == "/challenge") result = Challenge(context);
                 else if (req.Path == "/chat" && req.Method is "GET" or "POST")
                 {
                     var body = req.Method == "POST" ? await ReadMessage(req) : null;
@@ -172,14 +174,32 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             {
                 var id = req.Headers["X-Session"].ToString();
                 if (id.Length != 64 || !id.All(Uri.IsHexDigit)) result = Results.BadRequest();
-                else if (req.Method == "POST" && (req.Path == "/v5/start" || req.Path == "/v5/extend" || req.Path == "/v5/remaining"))
+                else if (req.Method == "GET" && req.Path == "/v6/legacy")
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    result = Results.Json(LegacyKeys());
+                }
+                else if (req.Method == "POST" && req.Path == "/v6/start")
+                {
+                    if (!int.TryParse(req.Query["minutes"].ToString(), out var duration) || !ValidMinutes(duration))
+                        result = Results.BadRequest();
+                    else
+                    {
+                        var keys = await req.ReadFromJsonAsync<Dictionary<string,Registration>>();
+                        result = keys == null || !ValidKeys(keys) ? Results.BadRequest() :
+                            Start(id, duration, keys) ? Results.Json(Stats()) : Results.Conflict();
+                    }
+                }
+                else if (req.Method == "GET" && req.Path == "/v5/blacklist")
+                    result = Blacklist(id) is { } list ? Results.Json(list) : Results.Conflict();
+                else if (req.Method == "POST" && (req.Path == "/v5/extend" || req.Path == "/v5/remaining"))
                 {
                     bool replace = req.Path == "/v5/remaining";
                     if (!int.TryParse(req.Query["minutes"].ToString(), out var minutes) || !ValidMinutes(minutes, replace))
                         result = Results.BadRequest();
                     else
                     {
-                        bool ok = req.Path == "/v5/start" ? Start(id, minutes) : ChangeTime(id, minutes, replace);
+                        bool ok = ChangeTime(id, minutes, replace);
                         result = ok ? Results.Json(Stats()) : Results.Conflict();
                     }
                 }
@@ -192,7 +212,6 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
                 {
                     bool ok = req.Method switch
                     {
-                        "POST" => Start(id),
                         "PUT" => Update(id, await new System.IO.StreamReader(req.Body, Encoding.UTF8, false).ReadToEndAsync(context.RequestAborted)),
                         "PATCH" => Update(id, "", true),
                         "DELETE" => Stop(id),
@@ -220,7 +239,8 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
     {
         var now = DateTimeOffset.UtcNow;
         if (sessionId != null && (now >= deadline || now >= lease)) ClearSession();
-        else if (!blocked && reviewUntil is { } until && now >= until)
+        if (sessionId != null) PruneViewers(now);
+        if (!blocked && reviewUntil is { } until && now >= until)
         {
             BlockScreen();
             text = "";
@@ -250,12 +270,14 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
         }
     }
 
-    public bool Start(string id, int minutes = 10)
+    public bool Start(string id, int minutes, Dictionary<string,Registration> keys)
     {
         lock (gate)
         {
             Expire();
             if (sessionId != null || !ValidMinutes(minutes)) return false;
+            if (!ValidKeys(keys)) return false;
+            registry = new(keys);
             sessionId = id;
             generation++;
             blocked = true;
@@ -328,7 +350,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             var status = Authorize(context, out source);
             if (status != 200) { response.StatusCode = status; return; }
             keyEpoch = epochs[source];
-            if (streams >= 16) { response.StatusCode = 429; return; }
+            if (streams >= 16 || viewers.Single(v => v.Fingerprint == source).Active >= 2) { response.StatusCode = 429; return; }
             epoch = generation;
             connections.Add(stream, source);
             Record(source, active: 1);
@@ -419,7 +441,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
     public Task RunAsync()
     {
         app.Lifetime.ApplicationStarted.Register(() =>
-            Console.WriteLine($"KinakoShell Receiver ready | Viewer 127.0.0.1:{ReadPort} | Publisher 127.0.0.1:{WritePort} | Ctrl+C to stop"));
+            Console.WriteLine($"KinakoShell Receiver {typeof(LiveReceiver).Assembly.GetName().Version?.ToString(3)} Beta ready | Viewer 127.0.0.1:{ReadPort} | Publisher 127.0.0.1:{WritePort} | Ctrl+C to stop"));
         return app.RunAsync();
     }
     public async ValueTask DisposeAsync()

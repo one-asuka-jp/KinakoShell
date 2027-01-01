@@ -1,0 +1,82 @@
+using System.IO;
+using System.Text.Json;
+using System.Security.Cryptography;
+using Registration = KinakoShell.LiveReceiver.Registration;
+
+namespace KinakoShell;
+
+internal sealed class PublisherLedger : IDisposable
+{
+    static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+        Environment.SpecialFolderOption.Create), "KinakoShell");
+    static readonly string FileName = Path.Combine(Root, "publisher-ledger.json");
+    readonly FileStream lease;
+    public record Change(DateTimeOffset At, string Fingerprint, string Action);
+    record Data(Dictionary<string,Registration> Keys, Dictionary<string,string> Imports, List<Change> History);
+    Data data;
+    public Dictionary<string,Registration> Snapshot() => new(data.Keys);
+    public Dictionary<string,string> Banned() => data.Keys.Where(x=>x.Value.Policy=="banned")
+        .ToDictionary(x=>x.Key,x=>x.Value.Name);
+
+    public PublisherLedger()
+    {
+        Directory.CreateDirectory(Root);
+        lease = File.Open(FileName+".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            try { data = JsonSerializer.Deserialize<Data>(File.ReadAllBytes(FileName)) ?? throw new InvalidDataException(); }
+            catch (FileNotFoundException) { data = new(new(),new(),new()); }
+            if (data.Imports == null || data.History == null || !LiveReceiver.ValidKeys(data.Keys))
+                throw new InvalidDataException("配信者台帳の形式が不正です。");
+            Import("local", LiveReceiver.LegacyKeys());
+        }
+        catch { Dispose(); throw; }
+    }
+
+    static int Rank(string policy) => policy switch { "revoked"=>3, "banned"=>2, _=>1 };
+    public void Import(string source, Dictionary<string,Registration> old)
+    {
+        if (!LiveReceiver.ValidKeys(old)) throw new InvalidDataException("旧台帳の形式が不正です。");
+        string digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(old)));
+        if (data.Imports.GetValueOrDefault(source)==digest) return;
+        foreach (var (key,value) in old)
+            if (!data.Keys.TryGetValue(key,out var existing) || Rank(value.Policy)>Rank(existing.Policy))
+                data.Keys[key]=value;
+        data.Imports[source]=digest;
+        Commit();
+    }
+
+    public void Record(LiveReceiver.Decision d, bool test = false)
+    {
+        var old = data.Keys.GetValueOrDefault(d.Fingerprint);
+        if (old?.Policy=="revoked" || ((d.Action is "unban" or "revoke") && old?.Policy!="banned"))
+            throw new InvalidOperationException("鍵の状態を確認してください。");
+        switch (d.Action)
+        {
+            case "register" or "registerApprove" when !test && old?.Policy!="banned":
+                data.Keys[d.Fingerprint]=new(d.Name,"known"); break;
+            case "ban": case "revoke":
+                data.Keys[d.Fingerprint]=new(old?.Name ?? "",d.Action=="ban"?"banned":"revoked"); break;
+            case "unban": data.Keys[d.Fingerprint]=new(old!.Name,"known"); break;
+        }
+        data.History.Add(new(DateTimeOffset.UtcNow,d.Fingerprint,d.Action));
+        Commit();
+    }
+
+    void Commit()
+    {
+        if (!LiveReceiver.ValidKeys(data.Keys)) throw new InvalidDataException("台帳の形式を確認してください。");
+        var tmp = FileName+"."+Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var stream=File.Open(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream,data);
+                stream.Flush(true);
+            }
+            File.Move(tmp,FileName,true);
+        }
+        finally { File.Delete(tmp); }
+    }
+    public void Dispose() => lease.Dispose();
+}

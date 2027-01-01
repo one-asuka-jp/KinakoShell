@@ -1,5 +1,8 @@
 # Ubuntu に Receiver を置く
 
+**0.4.1 への更新**　Windows と Ubuntu Receiver をセットで更新してください。旧台帳を取り込むため、Ubuntu では従来と同じユーザーで起動します。最初は閲覧禁止のまま接続し、[台帳の移行手順](AUTH.md)を確認してください。
+
+
 [配信と閲覧の通信経路・仮想閲覧者の仕組み](ARCHITECTURE.md)
 
 
@@ -46,7 +49,7 @@ export KINAKO_WRITE_KEY="$(cat ~/.kinako-key)"
 dotnet Receiver.dll
 ```
 
-Receiver 0.33.1 では ready とポートが出たら待ち受け中です。旧版は無表示です。この SSH は開いたままにします。Ctrl+C で停止します。自動起動は設定されません。再接続時は cd、export、dotnet を再実行します。
+Receiver 0.4.1 では ready とポートが出たら待ち受け中です。旧版は無表示です。この SSH は開いたままにします。Ctrl+C で停止します。自動起動は設定されません。再接続時は cd、export、dotnet を再実行します。
 
 ## 4　別の SSH で経路を確認
 
