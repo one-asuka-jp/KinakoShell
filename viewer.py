@@ -36,10 +36,13 @@ def main():
     parser.add_argument("command", choices=["init", "id", "tail", "events", "chat"])
     parser.add_argument("--key", type=Path, default=Path.home() / ".kinako-viewer.pem")
     parser.add_argument("--host")
+    parser.add_argument("--port", type=int, default=18743, help="Viewer HTTPS port (default 18743)")
     parser.add_argument("--label", default="viewer")
     parser.add_argument("--send", action="store_true", help="chat: send one line from stdin")
     parser.add_argument("--session", help="pin to a specific live session")
     args = parser.parse_args()
+    if not 1 <= args.port <= 65535 or args.port in (18741, 18742):
+        parser.error("Invalid viewer HTTPS port (18741 and 18742 are internal)")
     if args.command == "init":
         key = ec.generate_private_key(ec.SECP256R1())
         with os.fdopen(os.open(args.key, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as f:
@@ -61,7 +64,7 @@ def main():
     if args.send and path != "/chat":
         parser.error("--send requires chat")
     message = input() if args.send else None
-    conn = http.client.HTTPSConnection(args.host, 8443, timeout=15)
+    conn = http.client.HTTPSConnection(args.host, args.port, timeout=15)
     conn.request("GET", "/challenge")
     res = conn.getresponse()
     if res.status != 200:

@@ -23,7 +23,13 @@ public partial class LiveWindow : Window
         LocalMode.Checked += (_,_) => RefreshHistory();
         RemoteMode.Checked += (_,_) => RefreshHistory();
         HostBox.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
-            new System.Windows.Controls.TextChangedEventHandler((_,_) => Secret.Clear()));
+            new System.Windows.Controls.TextChangedEventHandler((sender, args) =>
+            {
+                Secret.Clear();
+                if (args.OriginalSource is System.Windows.Controls.TextBox box)
+                    SetPorts(FindHost(box.Text));
+            }), true);
+        WriteBox.TextChanged += (_,_) => Secret.Clear();
     }
     private async void DetectHost(object sender, RoutedEventArgs e)
     {
@@ -75,6 +81,18 @@ public partial class LiveWindow : Window
             MessageBox.Show(this, "DNS 名と、Ubuntu 利用時は64桁の16進キーを確認してください。");
             return;
         }
+        static bool ParsePort(string text, out int port) =>
+            int.TryParse(text.Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out port)
+            && port is >= 1 and <= 65535 and not 18741 and not 18742;
+        if (!ParsePort(ReadBox.Text, out var readPort) || !ParsePort(WriteBox.Text, out var writePort)
+            || (RemoteMode.IsChecked == true && readPort == writePort))
+        {
+            MessageBox.Show(this, "ポートは 1～65535 の整数で指定してください。18741・18742 は内部用です。Ubuntu では別々の番号を使用してください。");
+            return;
+        }
+        ReadPort = readPort;
+        WritePort = writePort;
         if (!int.TryParse(MinutesBox.Text, out int minutes) || !LiveReceiver.ValidMinutes(minutes))
         {
             MessageBox.Show(this, "配信上限は6～1440分の整数で指定してください。");
@@ -173,12 +191,12 @@ public partial class MainWindow
         async Task<bool> Manage(LiveReceiver.Decision decision)
         {
             if (local != null) return local.Manage(id, decision);
-            using var response = await client.PostAsJsonAsync($"https://{host}:8444/v4/manage", decision, cancel.Token);
+            using var response = await client.PostAsJsonAsync($"https://{host}:{dialog.WritePort}/v4/manage", decision, cancel.Token);
             return response.StatusCode == System.Net.HttpStatusCode.NoContent;
         }
         async Task<LiveReceiver.Activity> Send(HttpMethod method, string? value, CancellationToken ct, string route = "v4/session")
         {
-            using var request = new HttpRequestMessage(method, $"https://{host}:8444/{route}");
+            using var request = new HttpRequestMessage(method, $"https://{host}:{dialog.WritePort}/{route}");
             if (value != null) request.Content = new StringContent(value, Encoding.UTF8);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct);
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
@@ -222,7 +240,7 @@ public partial class MainWindow
                     return;
                 }
             }
-            panels = new LivePanels(host, id, local != null, StopLive, Masks.Managing || dialog.Review.IsChecked == true, ClearRecent,
+            panels = new LivePanels(host, dialog.ReadPort, dialog.WritePort, id, local != null, StopLive, Masks.Managing || dialog.Review.IsChecked == true, ClearRecent,
                 ShowAccess, Manage);
             LiveButton.Content = "共有停止";
             Masks.Sharing = true;
@@ -245,7 +263,7 @@ public partial class MainWindow
                 if (safe != message) Record(l => l.Audit("チャット送信前の自動マスク", 1));
                 if (local != null) return local.PostChat(id, safe);
                 using var body = new StringContent(safe, Encoding.UTF8);
-                using var reply = await client.PostAsync($"https://{host}:8444/v4/chat", body, cancel.Token);
+                using var reply = await client.PostAsync($"https://{host}:{dialog.WritePort}/v4/chat", body, cancel.Token);
                 return (int)reply.StatusCode;
             }, text => InsertIntoShell(this, text, false));
             ChatSlot.Content = chat;

@@ -1,4 +1,4 @@
-# 0.35.2 Beta の配布 ZIP を作る
+# 0.35.3 Beta の配布 ZIP を作る
 
 配布担当者向けです。通常の利用者は Windows 版の ZIP を展開して KinakoShell.exe を開いてください。
 

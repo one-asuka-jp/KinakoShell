@@ -1,5 +1,7 @@
 # KinakoShell 0.35.1 セッションチャット
 
+以下のポートは標準値です。変更時は実際の設定に読み替えてください。閲覧用 viewer.py の tail・events・chat には `--port 閲覧者ポート番号` を指定できます。
+
 ライブ共有中、シェル右側に表示します。配信者と今回承認された閲覧者全員が同じ会話を読み書きできます。途中参加者も今回の直近50件を読めます。配信停止・期限切れで受信サーバーのメモリから履歴を削除します。相手が保存したコピーは消せません。
 
 配信者と仮想閲覧者のどちらも、チャット左端の境界を左にドラッグすると広がり、右にドラッグすると狭まります。ダブルクリックで初期幅に戻せます。仮想閲覧者は閲覧者管理画面下段の「仮想閲覧者作成」から開きます。
@@ -16,8 +18,8 @@
 
 Ubuntu 方式では Receiver も 0.33 に更新してください。ポートの追加は不要です。配信閲覧と同じ秘密鍵を使います。下記のホスト名とセッション ID を実際の値に置き換えてください。送信時は標準入力に本文を1行入力します。
 
-    python viewer.py chat --host device.tailnet.ts.net --session SESSION_ID
-    python viewer.py chat --host device.tailnet.ts.net --session SESSION_ID --send
+    python viewer.py chat --port 18743 --host device.tailnet.ts.net --session SESSION_ID
+    python viewer.py chat --port 18743 --host device.tailnet.ts.net --session SESSION_ID --send
 
 取得は1回ごとに JSON を返します。GET /chat と POST /chat は毎回新しいチャレンジで署名します。POST は署名対象の HTTP メソッドを POST とし、ラベルの後に LF と UTF-8 本文を追加します。画面取得回数には含めません。
 

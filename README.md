@@ -1,4 +1,4 @@
-# KinakoShell 0.35.2 Beta
+# KinakoShell 0.35.3 Beta
 
 **人間が操作し、AI が見守る。** Windows 11 x64 向けのターミナルです。承認した相手に端末の出力を見せ、チャットで提案を受け取れます。提案をシェルに入力するか、実行するかは利用者が決めます。
 
@@ -9,10 +9,23 @@
 ## 初めて起動する
 
 1. [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) の Desktop Runtime と ASP.NET Core Runtime の両方を x64 版で用意し、WebView2 Runtime を確認します。
-2. Windows 用の `KinakoShell-0.35.2-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
+2. Windows 用の `KinakoShell-0.35.3-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
 3. 共有をオフにしたままシェルで `echo KinakoShell` を試します。ローカル利用に Ubuntu や Tailscale は不要です。
 
 ## 共有方法を選ぶ
+
+**0.35.3 では閲覧用 HTTPS の標準値が 18743、Ubuntu 配信用が 18744 に変わりました。** 既存の転送を変更する前に [競合確認と旧版からの移行](PORTS.md) をお読みください。
+
+```text
+Windows 配信者     → Ubuntu 18744（配信・管理）
+Windows 仮想閲覧者 → Ubuntu 18743（閲覧・チャット）
+AI 用 VM           → Ubuntu 18743（閲覧・チャット）
+```
+
+[2 ポートに分ける理由と Windows 内蔵構成との違い](ARCHITECTURE.md)
+
+0.35.3 では Windows から Ubuntu Receiver への配信と、同じ Windows 上の仮想閲覧者による受信を実機で確認しました。AI 用 VM の接続権限は別途確認してください。
+
 
 | やりたいこと | 最初に読むもの |
 |---|---|
@@ -29,7 +42,7 @@ Windows 版の `Ubuntu/KinakoReceiver.zip` は Ubuntu 用です。AI 専用 VM �
 
 ## 公開前に機密情報を隠す
 
-冒頭の端末には `API_TOKEN=DEMO_SECRET_12345` と表示されています。0.35.2 では随時確認の下書きにも初期パターンが自動適用され、共有用の下書きでは入力行と実行結果の両方が `API_TOKEN=[MASKED]` に変わります。
+冒頭の端末には `API_TOKEN=DEMO_SECRET_12345` と表示されています。0.35.2 以降は随時確認の下書きにも初期パターンが自動適用され、共有用の下書きでは入力行と実行結果の両方が `API_TOKEN=[MASKED]` に変わります。
 
 ![ライブモニターでコマンドと実行結果の両方をマスクした公開前の下書き](docs/images/live-monitor.png)
 

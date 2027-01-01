@@ -120,7 +120,7 @@ internal sealed partial class LivePanels
         return pin;
     }
 
-    public LivePanels(string host, string id, bool local, Action stop, bool reviewMode, Action clearBuffer, Action<string> showMode, Func<LiveReceiver.Decision,Task<bool>> manage)
+    public LivePanels(string host, int readPort, int writePort, string id, bool local, Action stop, bool reviewMode, Action clearBuffer, Action<string> showMode, Func<LiveReceiver.Decision,Task<bool>> manage)
     {
         sessionId = id;
         review = reviewMode;
@@ -128,9 +128,10 @@ internal sealed partial class LivePanels
         indicate = showMode;
         var details = new StackPanel { Margin = new Thickness(16) };
         var url = Field();
-        url.Text = $"https://{host}:8443/tail\r\nhttps://{host}:8443/events";
+        url.Text = $"https://{host}:{readPort}/tail\r\nhttps://{host}:{readPort}/events";
         details.Children.Add(Label("GET   /   随時取得・SSE 配信"));
         details.Children.Add(url);
+        if (!local) details.Children.Add(Label($"配信者用 HTTPS ポート {writePort}（Windows 専用）"));
         var options = new StackPanel { Orientation = Orientation.Horizontal };
 
         options.Children.Add(Pin(access));
@@ -283,7 +284,7 @@ internal sealed partial class LivePanels
         var openViewers = requests;
         openViewers.Click += (_,_) => ShowViewers();
         actions.Children.Add(openViewers);
-        SetupManager(manage, local ? "http://127.0.0.1:18741/tail" : $"https://{host}:8443/tail");
+        SetupManager(manage, local ? "http://127.0.0.1:18741/tail" : $"https://{host}:{readPort}/tail");
         var end = new Wpf.Ui.Controls.Button
         {
             Content = "共有停止", Appearance = Wpf.Ui.Controls.ControlAppearance.Danger,

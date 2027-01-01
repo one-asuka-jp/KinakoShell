@@ -1,5 +1,7 @@
 # KinakoShell 0.35.1 閲覧者の承認
 
+以下のポートは標準値です。変更時は実際の設定に読み替えてください。閲覧用 viewer.py の tail・events・chat には `--port 閲覧者ポート番号` を指定できます。
+
 ## 変更点
 
 Windows 内蔵・Ubuntu 常駐の両方式で、読み取りキーを廃止しました。閲覧には公開鍵の登録、リクエストごとの署名、共有ごとの承認が必要です。セッション ID は公開情報です。公開鍵1本を一覧の1行として扱います。本人ごと、または VM ごとに鍵を分けてください。同じ秘密鍵を共有すると識別できません。VM の中で動く AI 製品の身元は判定できません。
@@ -30,8 +32,8 @@ init は初回のみです。~/.kinako-viewer.pem に暗号化なしの秘密鍵
 ライブモニターの「認証情報」から確認したホスト名を下記の例と置き換えます。セッション ID は自動取得します。既存の P-256 秘密鍵と登録台帳は継続使用できます。Ubuntu の書き込みキーは VM に渡しません。
 
 ```bash
-python viewer.py tail --host pc.example.ts.net --label vm-a
-python viewer.py events --host pc.example.ts.net --label vm-a
+python viewer.py tail --port 18743 --host pc.example.ts.net --label vm-a
+python viewer.py events --port 18743 --host pc.example.ts.net --label vm-a
 ```
 
 初回は 202 で終了します。承認後に再実行してください。tail は一回取得、events は更新ごとの JSON 出力です。403 は拒否・禁止・失効、423 は閲覧禁止、401 は署名の不備・期限切れです。未署名や不正な署名は承認できません。登録名は管理者が設定します。申告名や IP は参考情報としてのみ扱います。
@@ -58,4 +60,4 @@ python viewer.py events --host pc.example.ts.net --label vm-a
 
 ## 独自クライアント
 
-読み取りポート 8443 の GET /challenge から JSON の session と30秒間有効な一回限りの nonce を取得します。署名対象の先頭行は KinakoShell/2 です。GET /tail または /events に対して viewer.py の signed 関数と同じ形式で ECDSA P-256 / SHA-256 署名を付けます。鍵指紋は公開点 X と Y を各32バイトのビッグエンディアンで連結した値の SHA-256 です。秘密鍵をサービスに送信しないでください。署名付き取得は HTTPS か内蔵 Receiver のループバック専用です。
+読み取りポート 18743 の GET /challenge から JSON の session と30秒間有効な一回限りの nonce を取得します。署名対象の先頭行は KinakoShell/2 です。GET /tail または /events に対して viewer.py の signed 関数と同じ形式で ECDSA P-256 / SHA-256 署名を付けます。鍵指紋は公開点 X と Y を各32バイトのビッグエンディアンで連結した値の SHA-256 です。秘密鍵をサービスに送信しないでください。署名付き取得は HTTPS か内蔵 Receiver のループバック専用です。

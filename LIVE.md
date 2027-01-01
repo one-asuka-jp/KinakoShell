@@ -1,4 +1,9 @@
-# KinakoShell 0.35.2 ライブ共有
+# KinakoShell 0.35.3 ライブ共有
+
+[配信と閲覧の通信経路・仮想閲覧者の仕組み](ARCHITECTURE.md)
+
+
+以下のポートは標準値です。変更時は実際の設定に読み替えてください。
 [セッションチャットと実機確認](CHAT.md)
 [Ubuntu 導入](RECEIVER-SETUP.md) ・ [AI 閲覧環境](AI-SETUP.md) ・ [AI への依頼文](AI-PROMPT.md) ・ [安全な運用](SECURITY.md)
 
@@ -17,20 +22,18 @@ Receiver を置く端末と AI 用 VM を同じ tailnet に参加させます。
 
 ```json
 {"grants":[
-  {"src":["tag:ai-vm"],"dst":["tag:kinako-receiver"],"ip":["tcp:8443"]},
-  {"src":["tag:kinako-windows"],"dst":["tag:kinako-receiver"],"ip":["tcp:8444"]}
+  {"src":["tag:ai-vm"],"dst":["tag:kinako-receiver"],"ip":["tcp:18743"]},
+  {"src":["tag:kinako-windows"],"dst":["tag:kinako-receiver"],"ip":["tcp:18744"]}
 ]}
 ```
 
-AI 用 VM から 8444、SSH、Gitea、他の LAN サービスには接続できないことを確認します。Funnel は使いません。各 Receiver ホストで tailscale serve status を確認し、既存設定と競合しない場合だけ以下を設定します。
+Ubuntu 構成で Windows の仮想閲覧者も使う場合は、上の例の tag:kinako-windows の ip を `["tcp:18744","tcp:18743"]` に変更します。ポートを変更した場合は実際の番号に合わせます。
+
+AI 用 VM から 18744、SSH、Gitea、他の LAN サービスには接続できないことを確認します。Funnel は使いません。各 Receiver ホストで tailscale serve status を確認し、既存設定と競合しない場合だけ以下を設定します。
 
 ### A. Windows 内蔵
 
-管理者 PowerShell で閲覧・チャット用の経路だけ設定します。Receiver は共有中のみ 127.0.0.1:18741 を使用します。
-
-```powershell
-tailscale serve --bg --https=8443 http://127.0.0.1:18741
-```
+外部閲覧を使う場合だけ [ポートの競合確認と設定](PORTS.md) の Windows 手順を実行します。内蔵 Receiver は共有中のみ 127.0.0.1:18741 を使用します。
 
 ### B. Ubuntu 常駐
 
@@ -43,18 +46,11 @@ export KINAKO_WRITE_KEY="$(cat ~/.kinako-key)"
 dotnet Receiver.dll
 ```
 
-この起動方法はフォアグラウンドです。常時運用では systemd 等で同じ環境変数と起動コマンドを指定してください。別のシェルで次を設定します。
-
-```bash
-sudo tailscale serve --bg --https=8443 http://127.0.0.1:18741
-sudo tailscale serve --bg --https=8444 http://127.0.0.1:18742
-```
-
-Serve 設定はプロセス終了後にも残ります。信頼できる専用端末で使い、不要時は tailscale serve --https=8443 off を実行し、Ubuntu では 8444 も同様に解除してください。別プロセスが転送先ポートを使うと、そのサービスが公開されるおそれがあります。
+この起動方法はフォアグラウンドです。別の SSH で [ポートの競合確認と設定](PORTS.md) の Ubuntu 手順を実行します。
 
 ## 共有先履歴
 
-方式を選び、入力欄の ▼ から過去の共有先を選択します。「自端末を自動入力」も引き続き利用できます。0.13 以降に共有を開始できた DNS 名を方式ごとに直近10件まで、%LOCALAPPDATA%\KinakoShell\receivers.dpapi に Windows ユーザー単位で暗号化保存します。旧版は履歴を記録していないため初回は空です。
+方式を選び、入力欄の ▼ から過去の共有先を選択します。「自端末を自動入力」も引き続き利用できます。0.13 以降に共有を開始できた DNS 名を方式ごとに直近10件まで、%LOCALAPPDATA%\KinakoShell\receivers.dpapi に Windows ユーザー単位で暗号化保存します。0.35.3 からはポートも保存します。旧履歴を選ぶと新標準値が表示されます。
 
 「履歴から削除」で選択した1件を削除できます。「履歴に保存」をオフにすると今回の保存を省略します。SSH 接続先や書き込みキーは含めません。Ubuntu のホスト名を変更すると書き込みキー欄をクリアします。送信先を確認してからキーを入力してください。
 
@@ -62,7 +58,7 @@ Serve 設定はプロセス終了後にも残ります。信頼できる専用�
 
 Windows 内蔵を選び「自端末を自動入力」を押すと、標準の Program Files 配下の Tailscale で tailscale status --json を実行し、Self.DNSName の末尾のドットを除いて入力します。取得できない場合は手入力してください。Serve 設定は変更しません。
 
-仮想閲覧者も署名と承認が必要です。Windows 内蔵ではループバック、Ubuntu 常駐では Windows から 8443 への接続を使います。
+仮想閲覧者も署名と承認が必要です。Windows 内蔵ではループバック、Ubuntu 常駐では Windows から 18743 への接続を使います。
 
 ## マスク管理中の制限
 
@@ -129,7 +125,7 @@ V001 などは今回の共有だけの照合コードです。承認時は公開
 - 同時に1セッション、初期上限10分。約1秒ごとに直近24,000 UTF-16単位を更新します。差分や完全な記録ではありません。大量出力では欠落します。端末の制御シーケンスを含むため、生の文字列を端末で再生しないでください。
 - キー入力イベントは送信しませんが、エコーされたコマンド、消去済みの表示、秘密情報も出力に含まれ得ます。フルライブの自動マスクは登録した値とパターンが対象です。必要に応じて従来の手動共有を使ってください。
 - Ubuntu への停止要求が届かない場合やアプリ強制終了時は最終更新から10秒で読み取り不能になります。Receiver の端末出力はメモリのみです。配信者がログを有効にすると非公開中を含む端末出力が手元に残ります。取得済みデータや AI 側の保存は取り消せません。
-- Ubuntu の書き込み専用 API は 8444 を使います。Bearer に書き込みキー、X-Session にランダムな64桁の16進セッション IDを指定。POST /v5/start?minutes=10 で開始、POST /v5/extend?minutes=10 で延長します。POST /v5/remaining?minutes=10 で残り時間を10分に変更します。/v4/session は旧版の POST で10分の共有を開始でき、PATCH で閲覧禁止、PUT でフルライブの UTF-8 本文を公開、DELETE で停止します。随時確認でも PUT /v4/session で確定文だけを維持します。旧版用の /v5/review は30秒制限付きです。旧 docs/RECEIVER-SPEC.md は参考案です。
+- Ubuntu の書き込み専用 API は 18744 を使います。Bearer に書き込みキー、X-Session にランダムな64桁の16進セッション IDを指定。POST /v5/start?minutes=10 で開始、POST /v5/extend?minutes=10 で延長します。POST /v5/remaining?minutes=10 で残り時間を10分に変更します。/v4/session は旧版の POST で10分の共有を開始でき、PATCH で閲覧禁止、PUT でフルライブの UTF-8 本文を公開、DELETE で停止します。随時確認でも PUT /v4/session で確定文だけを維持します。旧版用の /v5/review は30秒制限付きです。旧 docs/RECEIVER-SPEC.md は参考案です。
 
 ## 18741 が使用中の場合
 

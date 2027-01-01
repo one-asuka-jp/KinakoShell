@@ -1,4 +1,6 @@
-# KinakoShell 0.35.2｜操作説明書
+# KinakoShell 0.35.3｜操作説明書
+
+以下のポートは標準値です。変更時は実際の設定に読み替えてください。
 
 [Ubuntu 導入](RECEIVER-SETUP.md) ・ [AI 閲覧環境](AI-SETUP.md) ・ [AI への依頼文](AI-PROMPT.md) ・ [安全な運用](SECURITY.md)
 
@@ -35,7 +37,7 @@ Windows 11 x64 用。配信者がシェルを操作し、承認した閲覧者�
 
 ### 準備
 
-Windows 内蔵方式では Tailscale の端末 DNS 名が必要です。仮想閲覧者はこの PC 内で接続します。外部からの接続には別途 Tailscale Serve とアクセス制御が必要です。外部閲覧側は 8443、Ubuntu Receiver 0.33 への配信者の書き込みは 8444 を使用します。書き込みキーや閲覧者の秘密鍵をチャットに貼らないでください。
+Windows 内蔵方式では Tailscale の端末 DNS 名が必要です。仮想閲覧者はこの PC 内で接続します。外部からの接続には別途 Tailscale Serve とアクセス制御が必要です。外部閲覧側は 18743、Ubuntu Receiver 0.33 への配信者の書き込みは 18744 を使用します。書き込みキーや閲覧者の秘密鍵をチャットに貼らないでください。
 
 ### 承認する
 
