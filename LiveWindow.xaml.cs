@@ -13,6 +13,11 @@ public partial class LiveWindow : Window
         InitializeComponent();
         LoadRoot();
         LogSession.Unchecked += (_,_) => { LogRaw.IsChecked = false; LogScreen.IsChecked = false; };
+        foreach (var option in new[] { LogSession, LogRaw, LogMasked })
+        {
+            option.Checked += UpdateLogSummary;
+            option.Unchecked += UpdateLogSummary;
+        }
         if (Masks.Managing)
         {
             Review.IsChecked = true;
@@ -40,7 +45,7 @@ public partial class LiveWindow : Window
         {
             using var ledger = new PublisherLedger();
             using var key = IdentityStore.Default().Open(true);
-            SelfPin.Text = Tunnel.Fingerprint(key);
+            PublisherPin = Tunnel.Fingerprint(key);
             var choices = new List<PeerChoice> { new(Ui.Get("NewPairing"),"") };
             foreach (var (hash,entry) in ledger.Snapshot().Where(x => x.Value.Policy == "known").OrderBy(x=>x.Value.Name))
                 choices.Add(new($"{entry.Name} · {hash[..12]}…",hash));
@@ -49,7 +54,7 @@ public partial class LiveWindow : Window
         }
         catch (Exception e)
         {
-            SelfPin.Clear();
+            PublisherPin = "";
             MessageBox.Show(this,Ui.Get("IdentityError")+e.Message);
         }
     }
@@ -79,17 +84,19 @@ public partial class LiveWindow : Window
         LoadPeers();
     }
 
-    void RotateKey(object sender,RoutedEventArgs e)
+    internal string PublisherPin { get; private set; } = "";
+
+    void OpenPublisherKey(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this,Ui.Get("RotateWarning"),Ui.Get("RotatePublisher"),MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        try
-        {
-            using var ledger = new PublisherLedger();
-            using var key = IdentityStore.Default().Open(true,true);
-            SelfPin.Text = Tunnel.Fingerprint(key);
-        }
-        catch (Exception ex) { MessageBox.Show(this,Ui.Get("IdentityError")+ex.Message); }
+        var dialog = new PublisherKeyWindow(PublisherPin) { Owner = this };
+        dialog.ShowDialog();
+        PublisherPin = dialog.CurrentPin;
+    }
+
+    void UpdateLogSummary(object sender, RoutedEventArgs e)
+    {
+        LogSummary.Text = IncludeRaw ? Ui.Get("LogRawEnabled") :
+            LogSession.IsChecked == true || LogMasked.IsChecked == true ? Ui.Get("LogEnabled") : Ui.Get("LoggingOff");
     }
 
     private async void DetectHost(object sender, RoutedEventArgs e)
@@ -152,7 +159,7 @@ public partial class LiveWindow : Window
             MessageBox.Show(this, Ui.Get("EnterPortsFromToPortsAnd"));
             return;
         }
-        if (Encrypted.IsChecked == true && (RemoteMode.IsChecked != true || SelfPin.Text.Length != 64 ||
+        if (Encrypted.IsChecked == true && (RemoteMode.IsChecked != true || PublisherPin.Length != 64 ||
             PeerPinBox.Text.Trim().Length != 64 || !PeerPinBox.Text.Trim().All(Uri.IsHexDigit)))
         {
             MessageBox.Show(this, Ui.Get("PeerPin"));
@@ -320,7 +327,7 @@ public partial class MainWindow
                     throw new UnauthorizedAccessException(Ui.Get("CheckTheKeyStatus"));
                 var room = Guid.NewGuid();
                 using var identity = IdentityStore.Default().Open(true);
-                if (Tunnel.Fingerprint(identity) != dialog.SelfPin.Text ||
+                if (Tunnel.Fingerprint(identity) != dialog.PublisherPin ||
                     (dialog.SavedPeer.SelectedIndex > 0 && registry.GetValueOrDefault(pin)?.Policy != "known"))
                     throw new System.Security.Authentication.AuthenticationException();
                 encrypted = new Tunnel(identity, room, true);

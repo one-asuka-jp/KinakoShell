@@ -1326,4 +1326,10 @@ SHA-256  {5}</value>
   <data name="RotateWarning" xml:space="preserve"><value>Replace your publisher key? Every viewer must remove the old pin and verify your new fingerprint.</value></data>
   <data name="ReconnectInvite" xml:space="preserve"><value>Select your saved publisher in Viewer within 2 minutes, or use this invitation</value></data>
   <data name="IdentityChanged" xml:space="preserve"><value>Identity verification failed. Check for a changed or mismatched key.</value></data>
+  <data name="PublisherKeySettings" xml:space="preserve"><value>Publisher key settings</value></data>
+  <data name="FingerprintHelp" xml:space="preserve"><value>The Viewer identifies you by this public key fingerprint. Compare it over a separate trusted channel when pairing.</value></data>
+  <data name="KeyRotationHelp" xml:space="preserve"><value>Replacing your key changes your fingerprint. All Viewers must pair again. Routine connections do not require a new key.</value></data>
+  <data name="LogOptionsTitle" xml:space="preserve"><value>Log settings</value></data>
+  <data name="LogEnabled" xml:space="preserve"><value>Logging enabled</value></data>
+  <data name="LogRawEnabled" xml:space="preserve"><value>Raw output will also be saved</value></data>
 </root>

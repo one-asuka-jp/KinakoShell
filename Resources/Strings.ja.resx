@@ -1326,4 +1326,10 @@ SHA-256  {5}</value>
   <data name="RotateWarning" xml:space="preserve"><value>配信者の本人確認鍵を置き換えます。全閲覧者で旧指紋の登録解除と再確認が必要です。続けますか？</value></data>
   <data name="ReconnectInvite" xml:space="preserve"><value>登録済み Viewer で番号を選択（2分以内・初回は下の招待を使用）</value></data>
   <data name="IdentityChanged" xml:space="preserve"><value>本人確認に失敗しました。鍵の変更または不一致を確認してください。</value></data>
+  <data name="PublisherKeySettings" xml:space="preserve"><value>配信者鍵の管理</value></data>
+  <data name="FingerprintHelp" xml:space="preserve"><value>Viewer が配信者を確認するための公開鍵の指紋です。初回の登録時は、別の信頼できる経路で照合してください。</value></data>
+  <data name="KeyRotationHelp" xml:space="preserve"><value>鍵を再生成すると指紋が変わり、すべての Viewer で再登録が必要になります。通常の接続では再生成は不要です。</value></data>
+  <data name="LogOptionsTitle" xml:space="preserve"><value>ログ設定</value></data>
+  <data name="LogEnabled" xml:space="preserve"><value>ログ保存オン</value></data>
+  <data name="LogRawEnabled" xml:space="preserve"><value>未加工の出力も保存</value></data>
 </root>

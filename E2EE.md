@@ -1,6 +1,8 @@
-# KinakoShell 0.5.0 Preview 6　E2EE 実機試験
+# KinakoShell 0.5.0 Preview 7　E2EE 実機試験
 
 Ubuntu Receiver 経由で、Windows の実画面とチャットを専用 .NET Viewer 1台に共有する試作です。独立したテスト環境でダミー情報を使ってください。0.4.4 のファイルは別に保管します。Windows 11 と .NET 8 Desktop Runtime、Viewer 側は TLS 1.3 対応 OS と .NET 8 Runtime が必要です。
+
+**Preview 6 からの更新は Windows 本体のみです。** ライブ共有で E2EE を選ぶと「配信者鍵の管理」から指紋の確認と再生成ができます。保存先や記録項目は「ログ設定」を展開してください。
 
 **Preview 5 からは Windows 本体と専用 Viewer を更新してください。** Receiver は Preview 5 のまま利用できます。従来の viewer.cmd は AI API を呼び出しません。
 

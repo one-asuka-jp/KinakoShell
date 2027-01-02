@@ -104,3 +104,13 @@ publish = panels.split("void PublishFrozen()", 1)[1].split("history = approved =
 assert publish.index("Masks.CheckExport") < publish.index("MessageBoxButton.YesNo") < publish.rindex("Masks.CheckExport")
 assert "value != output.Text" in publish and "version != Version" in publish
 print("PASS direct and edited snapshots share preflight and confirmation")
+
+keys = ET.parse(root / "PublisherKeyWindow.xaml")
+assert live.find(".//{*}Button[@Click='OpenPublisherKey']") is not None
+assert live.find(".//{*}Button[@Click='RotateKey']") is None
+assert keys.find(".//{*}Button[@Click='RotateKey']") is not None
+assert keys.find(".//{*}TextBox[@Name='Fingerprint']").get("IsReadOnly") == "True"
+assert live.find(".//{*}Expander[@Name='LogOptions']").get("IsExpanded") == "False"
+assert live.find(".//{*}ScrollViewer//{*}Button[@Click='Accept']") is None
+assert live.find(".//{*}DockPanel/{*}StackPanel/{*}Button[@Click='Accept']") is not None
+print("PASS separate key dialog, collapsed log settings and fixed sharing actions")

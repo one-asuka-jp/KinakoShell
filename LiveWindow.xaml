@@ -1,8 +1,13 @@
 <Window xmlns:loc="clr-namespace:KinakoShell" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" x:Class="KinakoShell.LiveWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}" FontFamily="Yu Gothic UI" Title="{loc:Text StartLiveSharing}" Width="660" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" FontSize="14">
  <Window.Resources><BooleanToVisibilityConverter x:Key="RemoteVisibility"/></Window.Resources>
+ <DockPanel>
+  <StackPanel DockPanel.Dock="Bottom" Margin="20,10,20,16" Orientation="Horizontal" HorizontalAlignment="Right">
+   <Button Content="{loc:Text Cancel}" IsCancel="True"/>
+   <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon ShareScreenStart20}" Content="{loc:Text StartSharing}" Click="Accept"/>
+  </StackPanel>
  <ScrollViewer VerticalScrollBarVisibility="Auto">
- <StackPanel Margin="20">
+ <StackPanel Margin="20,14,20,0">
   <RadioButton Name="LocalMode" IsChecked="True" Content="{loc:Text BuiltInWindows}" Margin="0,4"/>
   <RadioButton Name="RemoteMode" Content="{loc:Text UbuntuService}" Margin="0,4"/>
   <TextBlock Text="{loc:Text ReceiverTailscaleDNSNameEG}" Margin="0,12,0,4"/>
@@ -26,7 +31,11 @@
   <TextBlock Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}" Text="{loc:Text UbuntuWriteKeyNeverShareWith}" Margin="0,12,0,4"/>
   <PasswordBox Name="Secret" Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}" Padding="5"/>
   <StackPanel Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}">
-   <CheckBox Name="Encrypted" Content="{loc:Text SecurePreview}" Margin="0,10,0,4"/>
+   <DockPanel Margin="0,10,0,4">
+    <Button DockPanel.Dock="Right" Content="{loc:Text PublisherKeySettings}" Click="OpenPublisherKey"
+            Visibility="{Binding IsChecked, ElementName=Encrypted, Converter={StaticResource RemoteVisibility}}"/>
+    <CheckBox Name="Encrypted" VerticalAlignment="Center"><TextBlock Text="{loc:Text SecurePreview}" TextWrapping="Wrap"/></CheckBox>
+   </DockPanel>
    <StackPanel Visibility="{Binding IsChecked, ElementName=Encrypted, Converter={StaticResource RemoteVisibility}}">
     <DockPanel Margin="0,4">
      <Button Name="RevokePeer" DockPanel.Dock="Right" Content="{loc:Text RevokeKey}" IsEnabled="False" Click="RevokeSaved"/>
@@ -35,10 +44,6 @@
     <TextBlock Text="{loc:Text PeerPin}" TextWrapping="Wrap"/>
     <TextBox Name="PeerPinBox" Padding="5" FontFamily="Consolas"/>
     <CheckBox Name="OneTimePeer" Content="{loc:Text OneTimePeerLabel}" Margin="0,6"/>
-    <DockPanel>
-     <Button DockPanel.Dock="Right" Content="{loc:Text RotatePublisher}" Click="RotateKey" Margin="6,0,0,0"/>
-     <TextBox Name="SelfPin" IsReadOnly="True" FontFamily="Consolas" Padding="5" TextWrapping="Wrap" ToolTip="{loc:Text PublisherFingerprint}"/>
-    </DockPanel>
    </StackPanel>
   </StackPanel>
   <DockPanel Margin="0,12,0,0">
@@ -61,6 +66,14 @@
    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource ShellWarning}"
               Text="{loc:Text LiveModeStreamsNewOutputWith}"/>
   </StackPanel>
+  <Expander Name="LogOptions" IsExpanded="False" Foreground="{StaticResource ShellText}">
+   <Expander.Header>
+    <WrapPanel>
+     <TextBlock Text="{loc:Text LogOptionsTitle}" FontWeight="SemiBold" Margin="0,0,14,0"/>
+     <TextBlock Name="LogSummary" Text="{loc:Text LoggingOff}" Foreground="{StaticResource ShellWarning}"/>
+    </WrapPanel>
+   </Expander.Header>
+   <StackPanel Margin="0,8,0,0">
   <TextBlock Text="{loc:Text DefaultLogFolderSavedForFuture}"/>
   <DockPanel Margin="0,4,0,8">
    <Button DockPanel.Dock="Right" Content="{loc:Text Default}" Click="ResetRoot"/>
@@ -76,10 +89,9 @@
   </StackPanel>
   <TextBlock TextWrapping="Wrap" Margin="0,6,0,10" Foreground="{StaticResource ShellWarning}"
              Text="{loc:Text LoggingStartsOffEachTimeMasks}"/>
-  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-   <Button Content="{loc:Text Cancel}" IsCancel="True"/>
-   <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon ShareScreenStart20}" Content="{loc:Text StartSharing}" Click="Accept"/>
   </StackPanel>
+  </Expander>
  </StackPanel>
  </ScrollViewer>
+ </DockPanel>
 </Window>
