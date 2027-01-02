@@ -1316,4 +1316,5 @@ SHA-256  {5}</value>
   <data name="SecurePreview" xml:space="preserve"><value>E2EE preview (one viewer, dedicated Viewer required)</value></data>
   <data name="PeerPin" xml:space="preserve"><value>Enter the 64-digit viewer SHA-256 fingerprint verified through a separate trusted channel.</value></data>
   <data name="PairInvite" xml:space="preserve"><value>Send this invitation directly to the viewer within 2 minutes. Close to cancel.</value></data>
+  <data name="PublishAsIs" xml:space="preserve"><value>Publish as is</value></data>
 </root>

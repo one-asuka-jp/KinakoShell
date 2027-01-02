@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
  xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
- Title="KinakoShell  •  0.5.0-preview.3 Beta" Width="1120" Height="720" MinWidth="780" MinHeight="470"
+ Title="KinakoShell  •  0.5.0-preview.4 Beta" Width="1120" Height="720" MinWidth="780" MinHeight="470"
  Background="{StaticResource ShellCanvas}" Foreground="{StaticResource ShellText}"
  FontFamily="Yu Gothic UI" FontSize="14" UseLayoutRounding="True" WindowStartupLocation="CenterScreen">
  <DockPanel>

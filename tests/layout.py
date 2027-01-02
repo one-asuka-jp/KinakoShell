@@ -95,3 +95,12 @@ version = ET.parse(root / "KinakoShell.csproj").findtext(".//Version")
 assert version and version == ET.parse(root / "receiver/Receiver.csproj").findtext(".//Version")
 assert version in ET.parse(root / "MainWindow.xaml").getroot().attrib["Title"]
 print("PASS Windows, title and Receiver version", version)
+
+panels = (root / "LivePanels.cs").read_text(encoding="utf-8")
+direct = panels.split("direct.Click +=", 1)[1].split("publish.Click +=", 1)[0]
+assert direct.index("CanPublishDirect()") < direct.index("BeginEdit();") < direct.index("PublishFrozen();")
+assert "publish.Click += (_,_) => PublishFrozen();" in panels
+publish = panels.split("void PublishFrozen()", 1)[1].split("history = approved = value;", 1)[0]
+assert publish.index("Masks.CheckExport") < publish.index("MessageBoxButton.YesNo") < publish.rindex("Masks.CheckExport")
+assert "value != output.Text" in publish and "version != Version" in publish
+print("PASS direct and edited snapshots share preflight and confirmation")

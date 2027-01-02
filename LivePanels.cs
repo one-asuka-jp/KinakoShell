@@ -53,6 +53,7 @@ internal sealed partial class LivePanels
     int draftCount;
     string? nextOriginal;
     int nextCount;
+    readonly Button direct = new() { Content = Ui.Get("PublishAsIs") };
     readonly Button edit = new() { Content = Ui.Get("FreezeAndEdit") };
     readonly Button mask = new() { Content = Ui.Get("MaskAllMatches") };
     readonly Button publish = new() { Content = Ui.Get("PublishEdits") };
@@ -182,7 +183,7 @@ internal sealed partial class LivePanels
         header.Children.Add(logState);
         var tools = new WrapPanel();
         var undo = new Button { Content = Ui.Get("Undo"), Command = System.Windows.Input.ApplicationCommands.Undo, CommandTarget = output };
-        foreach (var button in new[] { toggle, protect, edit, restoreDraft, mask, undo, publish, hold, discard }) tools.Children.Add(button);
+        foreach (var button in new[] { toggle, protect, direct, edit, restoreDraft, mask, undo, publish, hold, discard }) tools.Children.Add(button);
         var rules = new Button { Content = Ui.Get("Masks") };
         rules.Click += (_,_) => Masks.Open(monitor);
         tools.Children.Add(rules);
@@ -239,9 +240,22 @@ internal sealed partial class LivePanels
             }
             finally { applyingMask = false; Masks.Preview(""); Refresh(); }
         };
-        publish.Click += (_,_) =>
+        output.TextChanged += (_,_) => UpdateDirect();
+        direct.Click += (_,_) =>
         {
-            if (Masks.Managing || !editing || pending) return;
+            if (!CanPublishDirect()) return;
+            // Freeze the visible draft before either dialog can pump new frames.
+            // On cancellation leave it private and editable for further review.
+            BeginEdit();
+            PublishFrozen();
+        };
+        publish.Click += (_,_) => PublishFrozen();
+        void PublishFrozen()
+        {
+            bool Ready() => !finished && review && editing && !pending && approved == null &&
+                !Masks.Managing && showMarks.IsChecked != true;
+            if (!Ready()) return;
+            int version = Version;
             var value = output.Text;
             if (string.IsNullOrWhiteSpace(value) || value.Length > 24000)
             {
@@ -251,7 +265,9 @@ internal sealed partial class LivePanels
             if (!Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
             if (MessageBox.Show(monitor, Ui.Get("EveryoneApprovedCanSeeThisEntire"),
                 Ui.Get("Review"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes || finished || Masks.Managing) return;
-            if (value != output.Text || !Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
+            if (!Ready() || version != Version || value != output.Text ||
+                !Masks.CheckExport(monitor, output, MaskAudit, review: true)) return;
+            if (!Ready() || version != Version || value != output.Text) return;
             history = approved = value;
             editing = false;
             output.IsUndoEnabled = false;
@@ -259,7 +275,7 @@ internal sealed partial class LivePanels
             pending = true;
             Version++;
             Refresh();
-        };
+        }
         Refresh();
         header.Children.Add(update);
         DockPanel.SetDock(header, Dock.Top);
@@ -307,6 +323,15 @@ internal sealed partial class LivePanels
     }
 
     bool applyingMask;
+    bool CanPublishDirect() => review && !editing && approved == null && !pending && !finished &&
+        !Masks.Managing && showMarks.IsChecked != true && !string.IsNullOrWhiteSpace(output.Text);
+
+    void UpdateDirect()
+    {
+        direct.Visibility = review && !editing && approved == null ? Visibility.Visible : Visibility.Collapsed;
+        direct.IsEnabled = CanPublishDirect();
+    }
+
     void BeginEdit()
     {
         if (finished || editing || !review || pending || approved != null) return;
@@ -419,6 +444,7 @@ internal sealed partial class LivePanels
         restoreDraft.Visibility = review && !editing && approved == null && originalDraft != null
             ? Visibility.Visible : Visibility.Collapsed;
         restoreDraft.IsEnabled = !pending;
+        UpdateDirect();
         edit.IsEnabled = review && !pending && !editing && approved == null;
         mask.IsEnabled = !pending && showMarks.IsChecked != true &&
             (editing || (Masks.Managing && output.SelectionLength > 0));
