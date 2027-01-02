@@ -20,7 +20,7 @@ public partial class LiveWindow : Window
             Review.Content = Ui.Get("SharingStartsPrivateWhileManagingMasks");
         }
         LoadHistory();
-        LocalMode.Checked += (_,_) => RefreshHistory();
+        LocalMode.Checked += (_,_) => { Encrypted.IsChecked = false; RefreshHistory(); };
         RemoteMode.Checked += (_,_) => RefreshHistory();
         HostBox.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
             new System.Windows.Controls.TextChangedEventHandler((sender, args) =>
@@ -89,6 +89,12 @@ public partial class LiveWindow : Window
             || (RemoteMode.IsChecked == true && readPort == writePort))
         {
             MessageBox.Show(this, Ui.Get("EnterPortsFromToPortsAnd"));
+            return;
+        }
+        if (Encrypted.IsChecked == true && (RemoteMode.IsChecked != true ||
+            PeerPinBox.Text.Trim().Length != 64 || !PeerPinBox.Text.Trim().All(Uri.IsHexDigit)))
+        {
+            MessageBox.Show(this, Ui.Get("PeerPin"));
             return;
         }
         ReadPort = readPort;
@@ -188,6 +194,8 @@ public partial class MainWindow
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
             { Timeout = TimeSpan.FromSeconds(3) };
         LiveReceiver? local = null;
+        Tunnel? encrypted = null;
+        string pin = dialog.PeerPinBox.Text.Trim().ToUpperInvariant();
         bool started = false, remoteStartSent = false, maskFailed = false;
         PublisherLedger? ledger = null;
         async Task<bool> Manage(LiveReceiver.Decision decision)
@@ -242,7 +250,40 @@ public partial class MainWindow
         try
         {
             ledger = new PublisherLedger();
-            if (dialog.LocalMode.IsChecked == true)
+            if (dialog.Encrypted.IsChecked == true)
+            {
+                var registry = ledger.Snapshot();
+                if (registry.GetValueOrDefault(pin)?.Policy is "banned" or "revoked")
+                    throw new UnauthorizedAccessException(Ui.Get("CheckTheKeyStatus"));
+                var room = Guid.NewGuid();
+                using var identity = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                encrypted = new Tunnel(identity, room, true);
+                var note = new System.Windows.Controls.TextBox {
+                    Text = $"wss://{host}:{dialog.ReadPort} {room:N} {Tunnel.Fingerprint(identity)}",
+                    IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12)
+                };
+                var invite = new Window { Owner = this, Title = Ui.Get("PairInvite"), Width = 670,
+                    Height = 150, Content = note, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                bool waiting = true;
+                invite.Closed += (_,_) => { if (waiting) cancel.Cancel(); };
+                try
+                {
+                    await encrypted.Connect(new Uri($"wss://{host}:{dialog.WritePort}"), dialog.Secret.Password,
+                        pin, () => { invite.Show(); note.Focus(); note.SelectAll(); }, cancel.Token);
+                    cancel.Token.ThrowIfCancellationRequested();
+                }
+                finally
+                {
+                    waiting = false;
+                    dialog.Secret.Clear();
+                    if (invite.IsVisible) invite.Close();
+                }
+                // In-memory authorization and chat only. Never start a plaintext HTTP listener.
+                local = new LiveReceiver();
+                started = local.Start(id,minutes,registry);
+                local.AttachPeer(id,pin);
+            }
+            else if (dialog.LocalMode.IsChecked == true)
             {
                 local = await LiveReceiver.OpenLocalAsync(cancel.Token);
                 started = local.Start(id, minutes, ledger.Snapshot());
@@ -285,7 +326,7 @@ public partial class MainWindow
                 }
             }
             panels = new LivePanels(host, dialog.ReadPort, dialog.WritePort, id, local != null, StopLive, Masks.Managing || dialog.Review.IsChecked == true, ClearRecent,
-                mode => { if (!cancel.IsCancellationRequested) ShowAccess(mode); }, Manage);
+                mode => { if (!cancel.IsCancellationRequested) ShowAccess(mode); }, Manage, encrypted != null);
             panels.LoadBlacklist = () => Task.FromResult<Dictionary<string,string>?>(ledger.Banned());
             LiveButton.Content = Ui.Get("StopSharing");
             panels.TimeRequested += value =>
@@ -305,6 +346,7 @@ public partial class MainWindow
             };
             SwitchLiveMode.Visibility = Visibility.Visible;
             panels.Show();
+            if (encrypted != null) panels.ShowViewers();
             var chat = new ChatPane(async message =>
             {
                 if (cancel.IsCancellationRequested) return 423;
@@ -312,6 +354,7 @@ public partial class MainWindow
                 var safe = MaskText(message);
                 if (safe != message) Record(l => l.Audit("チャット送信前の自動マスク", 1));
                 cancel.Token.ThrowIfCancellationRequested();
+                if (encrypted != null && !local!.Stats().Viewers!.Any(v => v.State == "approved")) return 423;
                 if (local != null) return local.PostChat(id, safe);
                 using var body = new StringContent(safe, Encoding.UTF8);
                 using var reply = await client.PostAsync($"https://{host}:{dialog.WritePort}/v4/chat", body, cancel.Token);
@@ -359,7 +402,9 @@ public partial class MainWindow
                 var value = panels.Payload(snapshot);
                 // Both modes retain their published value until explicitly replaced or locked.
                 LiveReceiver.Activity activity;
-                if (local != null)
+                if (encrypted != null)
+                    activity = await local!.Exchange(encrypted,id,pin,value,!panels.Full,cancel.Token);
+                else if (local != null)
                 {
                     if (!local.Update(id, value ?? "", value == null)) break;
                     activity = local.Stats();
@@ -411,6 +456,7 @@ public partial class MainWindow
             if (showNormalEnd && !logFailed) Status.Text = Ui.Get("Stopping");
             try
             {
+                encrypted?.Dispose();
                 if (started && !maskFailed && showNormalEnd && log?.HasEvents == true)
                 {
                     try

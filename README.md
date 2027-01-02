@@ -1,4 +1,6 @@
-# KinakoShell 0.4.4 Beta
+# KinakoShell 0.5.0 Preview 2
+
+**[E2EE 試験手順](E2EE.md)**　この開発版は専用 Viewer と Ubuntu Receiver を使う1対1の試作です。以下は従来版の説明です。
 
 **表示言語 / Language**　右上の地球アイコンから「自動」「日本語」「English」を選び、アプリを再起動してください。自動では Windows の表示言語が日本語なら日本語、それ以外は英語になります。ZIP の `ja` フォルダーも一緒に展開してください。
 

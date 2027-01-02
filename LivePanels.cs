@@ -120,7 +120,7 @@ internal sealed partial class LivePanels
         return pin;
     }
 
-    public LivePanels(string host, int readPort, int writePort, string id, bool local, Action stop, bool reviewMode, Action clearBuffer, Action<AccessMode> showMode, Func<LiveReceiver.Decision,Task<bool>> manage)
+    public LivePanels(string host, int readPort, int writePort, string id, bool local, Action stop, bool reviewMode, Action clearBuffer, Action<AccessMode> showMode, Func<LiveReceiver.Decision,Task<bool>> manage, bool encrypted = false)
     {
         sessionId = id;
         review = reviewMode;
@@ -129,17 +129,21 @@ internal sealed partial class LivePanels
         var details = new StackPanel { Margin = new Thickness(16) };
         var url = Field();
         url.Text = $"https://{host}:{readPort}/tail\r\nhttps://{host}:{readPort}/events";
-        details.Children.Add(Label(Ui.Get("GETOnDemandAndSSE")));
-        details.Children.Add(url);
-        if (!local) details.Children.Add(Label(Ui.Get("PublisherHTTPSPortWindowsOnly", writePort)));
-        var options = new StackPanel { Orientation = Orientation.Horizontal };
+        if (!encrypted)
+        {
+            details.Children.Add(Label(Ui.Get("GETOnDemandAndSSE")));
+            details.Children.Add(url);
+            if (!local) details.Children.Add(Label(Ui.Get("PublisherHTTPSPortWindowsOnly", writePort)));
+            var options = new StackPanel { Orientation = Orientation.Horizontal };
 
-        options.Children.Add(Pin(access));
-        details.Children.Add(options);
-        details.Children.Add(Label(Ui.Get("SessionIDRetrievedByViewer")));
-        key.Text = sessionId;
-        details.Children.Add(key);
-        details.Children.Add(Label(Ui.Get("ViewersNeedARegisteredKeyAnd")));
+            options.Children.Add(Pin(access));
+            details.Children.Add(options);
+            details.Children.Add(Label(Ui.Get("SessionIDRetrievedByViewer")));
+            key.Text = sessionId;
+            details.Children.Add(key);
+            details.Children.Add(Label(Ui.Get("ViewersNeedARegisteredKeyAnd")));
+        }
+        else details.Children.Add(Label(Ui.Get("SecurePreview")));
         details.Children.Add(new Separator { Margin = new Thickness(0,10,0,4) });
         details.Children.Add(timeStatus);
         details.Children.Add(Label(Ui.Get("SetTheTimeRemainingFromNow")));
@@ -166,7 +170,7 @@ internal sealed partial class LivePanels
 
         var body = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
-        header.Children.Add(Label(local ? Ui.Get("BuiltInWindows") : "Ubuntu"));
+        header.Children.Add(Label(encrypted ? "Ubuntu · E2EE · TLS 1.3" : local ? Ui.Get("BuiltInWindows") : "Ubuntu"));
         mode.FontSize = 16;
         mode.FontWeight = FontWeights.SemiBold;
         header.Children.Add(new Border
@@ -273,7 +277,7 @@ internal sealed partial class LivePanels
         var openViewers = requests;
         openViewers.Click += (_,_) => ShowViewers();
         actions.Children.Add(openViewers);
-        SetupManager(manage, local ? "http://127.0.0.1:18741/tail" : $"https://{host}:{readPort}/tail");
+        SetupManager(manage, encrypted ? "" : local ? "http://127.0.0.1:18741/tail" : $"https://{host}:{readPort}/tail");
         var end = new Wpf.Ui.Controls.Button
         {
             Content = Ui.Get("StopSharing"), Appearance = Wpf.Ui.Controls.ControlAppearance.Danger,

@@ -1313,4 +1313,7 @@ SHA-256  {5}</value>
 <data name="MaskIPv6" xml:space="preserve"><value>Mask IPv6</value></data>
 <data name="MaskIPv6Hint" xml:space="preserve"><value>Normalize equivalent addresses and distinguish scope IDs. Exclude standalone ::1 and ::.</value></data>
   <data name="MaskFailed" xml:space="preserve"><value>Masking failed. Sending was cancelled.</value></data>
+  <data name="SecurePreview" xml:space="preserve"><value>E2EE preview (one viewer, dedicated Viewer required)</value></data>
+  <data name="PeerPin" xml:space="preserve"><value>Enter the 64-digit viewer SHA-256 fingerprint verified through a separate trusted channel.</value></data>
+  <data name="PairInvite" xml:space="preserve"><value>Send this invitation directly to the viewer within 2 minutes. Close to cancel.</value></data>
 </root>

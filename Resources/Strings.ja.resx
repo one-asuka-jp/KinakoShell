@@ -1313,4 +1313,7 @@ SHA-256  {5}</value>
 <data name="MaskIPv6" xml:space="preserve"><value>IPv6 をマスク</value></data>
 <data name="MaskIPv6Hint" xml:space="preserve"><value>省略表記を統一し、スコープ ID を区別します。単独の ::1 と :: は除外します。</value></data>
   <data name="MaskFailed" xml:space="preserve"><value>マスク処理に失敗しました。送信を中止しました。</value></data>
+  <data name="SecurePreview" xml:space="preserve"><value>E2EE 試作版（1対1・専用 Viewer 必須）</value></data>
+  <data name="PeerPin" xml:space="preserve"><value>別の信頼できる経路で確認した閲覧者の SHA-256 指紋（64桁）を入力してください。</value></data>
+  <data name="PairInvite" xml:space="preserve"><value>E2EE 招待を閲覧者に直接渡してください（2分以内・閉じると中止）</value></data>
 </root>

@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using KinakoShell;
+
+if (args.FirstOrDefault() == "--viewer")
+{
+    try { await Remote.Viewer(args); }
+    catch (EndOfStreamException) { Console.WriteLine("Disconnected / 切断"); }
+    catch (Exception e) { Console.WriteLine("E2EE stopped / 接続終了 " + e.GetType().Name); Environment.ExitCode = 1; }
+    return;
+}
+if (args is ["--relay"]) { await Relay.Run(); return; }
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+var ct = timeout.Token;
+using var relay = Process.Start(new ProcessStartInfo("dotnet") {
+    ArgumentList = { typeof(Peer).Assembly.Location, "--relay" },
+    RedirectStandardOutput = true, UseShellExecute = false
+})!;
+int port = int.Parse((await relay.StandardOutput.ReadLineAsync(ct))!);
+using var a = new TcpClient();
+using var b = new TcpClient();
+await a.ConnectAsync(IPAddress.Loopback,port,ct);
+await b.ConnectAsync(IPAddress.Loopback,port,ct);
+
+static string Fingerprint(ECDsa key)
+{
+    var q = key.ExportParameters(false).Q;
+    return Convert.ToHexString(SHA256.HashData(q.X!.Concat(q.Y!).ToArray()));
+}
+var id = Guid.NewGuid();
+using var owner = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+using var guest = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+using var host = new Peer(owner,id,true);
+using var viewer = new Peer(guest,id,false);
+// Simulate an independently verified approval list, never learn pins from offers.
+string ownerId = Fingerprint(owner), guestId = Fingerprint(guest);
+static void Reject(Action validate)
+{
+    try { validate(); }
+    catch (AuthenticationException) { return; }
+    throw new Exception("Unexpected approval");
+}
+Reject(() => viewer.Offer.Verify(id,false,ownerId));
+Reject(() => viewer.Offer.Verify(Guid.NewGuid(),false,guestId));
+Reject(() => viewer.Offer.Verify(id,true,guestId));
+Reject(() => (viewer.Offer with { Certificate = host.Offer.Certificate }).Verify(id,false,guestId));
+Console.WriteLine("PASS: unknown identity, previous session, wrong role and changed certificate rejected");
+
+var server = host.Connect(a.GetStream(),id,viewer.Offer,guestId,ct);
+var client = viewer.Connect(b.GetStream(),id,host.Offer,ownerId,ct);
+// Surface a handshake failure immediately instead of waiting for the other peer.
+await await Task.WhenAny(server,client);
+await Task.WhenAll(server,client);
+using (var send = await server)
+using (var read = await client)
+{
+    Console.WriteLine($"PASS: mutual {send.SslProtocol}, {send.NegotiatedCipherSuite}");
+    string screen = LiveMask.Filter("日本語のテスト\nAPI_TOKEN=DEMO_ONLY_12345\n完了", []);
+    if (screen != "日本語のテスト\nAPI_TOKEN=[MASKED]\n完了") throw new Exception("Mask failed");
+    using var sender = new StreamWriter(send,leaveOpen:true) { AutoFlush = true };
+    using var recipient = new StreamReader(read,leaveOpen:true);
+    using var reply = new StreamWriter(read,leaveOpen:true) { AutoFlush = true };
+    using var inbox = new StreamReader(send,leaveOpen:true);
+    var wire = System.Text.Json.JsonSerializer.Serialize(screen);
+    await sender.WriteLineAsync(wire.AsMemory(),ct);
+    var received = System.Text.Json.JsonSerializer.Deserialize<string>((await recipient.ReadLineAsync(ct))!);
+    if (received != screen) throw new Exception("Screen mismatch");
+    Console.WriteLine($"Viewer received:\n{received}");
+    const string chat = "受信しました";
+    await reply.WriteLineAsync(chat.AsMemory(),ct);
+    if (await inbox.ReadLineAsync(ct) != chat) throw new Exception("Reply mismatch");
+    Console.WriteLine($"Publisher received: {chat}");
+    await Task.WhenAll(send.ShutdownAsync(),read.ShutdownAsync()).WaitAsync(ct);
+    if (await recipient.ReadLineAsync(ct) != null || await inbox.ReadLineAsync(ct) != null)
+        throw new Exception("Unexpected trailing data");
+}
+await relay.WaitForExitAsync(ct);
+if (relay.ExitCode != 0) throw new Exception("Relay failed");
+Console.WriteLine(await relay.StandardOutput.ReadToEndAsync(ct));
+Console.WriteLine("PASS: masked screen and reply");

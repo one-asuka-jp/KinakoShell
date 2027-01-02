@@ -1,0 +1,81 @@
+using KinakoShell;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Net.WebSockets;
+using System.Net.Sockets;
+
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+var ct = timeout.Token;
+string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+var start = new ProcessStartInfo("dotnet") { ArgumentList = { args[0] }, UseShellExecute = false };
+start.Environment["KINAKO_WRITE_KEY"] = key;
+using var relay = Process.Start(start)!;
+try
+{
+    for (int i = 0; i < 80; i++)
+    {
+        if (relay.HasExited) throw new Exception("Receiver startup failed");
+        using var tcp = new TcpClient();
+        try { await tcp.ConnectAsync("127.0.0.1",18742,ct); break; }
+        catch (SocketException) { await Task.Delay(100,ct); }
+    }
+    using var host = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    using var guest = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    var hash = Tunnel.Fingerprint(guest);
+    var room = Guid.NewGuid();
+    var write = new Uri("ws://127.0.0.1:18742");
+    var read = new Uri("ws://127.0.0.1:18741");
+    using (var unauthorized = new Tunnel(host,room,true))
+    {
+        try { await unauthorized.Connect(write,"bad",hash,()=>{},ct); throw new Exception("No publisher auth"); }
+        catch (WebSocketException) {}
+    }
+    if (args.Contains("--legacy"))
+    {
+        using var old = new Tunnel(host,room,true);
+        try { await old.Connect(write,key,hash,()=>{},ct); throw new Exception("Unexpected legacy connection"); }
+        catch (WebSocketException) { Console.WriteLine("PASS: old Receiver refused E2EE, no fallback"); }
+        return;
+    }
+    using var from = new Tunnel(host,room,true);
+    using var to = new Tunnel(guest,room,false);
+    var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var connecting = from.Connect(write,key,hash,()=>ready.SetResult(),ct);
+    await await Task.WhenAny(ready.Task,connecting);
+    await Task.WhenAll(connecting,to.Connect(read,null,Tunnel.Fingerprint(host),()=>{},ct));
+    Console.WriteLine("PASS Receiver WSS adapter over loopback WS + mutually authenticated TLS");
+    await using var state = new LiveReceiver();
+    string id = Guid.NewGuid().ToString("N");
+    if (!state.Start(id,10,new())) throw new Exception();
+    state.AttachPeer(id,hash);
+    async Task<LiveReceiver.Activity> Check(string? text,bool allowed, string? reply=null,string? chat=null,bool review=false)
+    {
+        var tick = state.Exchange(from,id,hash,text,review,ct);
+        var frame = await to.Receive(ct);
+        if (frame.Approved != allowed || frame.Screen != (allowed ? text : null) ||
+            !frame.Chat.SequenceEqual(chat == null ? [] : new[]{chat})) throw new Exception("Payload mismatch");
+        await to.Reply(new(reply),ct);
+        return await tick;
+    }
+    await Check("private",false,"discard");
+    if (!state.Manage(id,new(hash,"registerApprove","viewer"))) throw new Exception();
+    state.PostChat(id,"hello");
+    string screen = LiveMask.Filter("API_TOKEN=DEMO_VALUE",[]);
+    if (screen != "API_TOKEN=[MASKED]") throw new Exception();
+    var status = await Check(screen,true,"返信","hello");
+    if (status.Chat?.Length != 2 || status.Chat.Last().Message != "返信") throw new Exception("Chat mismatch");
+    if ((await Check(screen,true)).Reads != 1) throw new Exception("Duplicate");
+    await Check(new string('日',24000),true);
+    await Check(null,true,review:true);
+    await Check("snapshot",true,review:true);
+    await Check(null,true,review:true);
+    if (!state.Manage(id,new(hash,"disconnect"))) throw new Exception();
+    await Check("private",false);
+    if (!state.Manage(id,new(hash,"approve"))) throw new Exception();
+    await Check("resume",true);
+    if (!state.Manage(id,new(hash,"reject"))) throw new Exception();
+    try { await state.Exchange(from,id,hash,"never",false,ct); throw new Exception("Rejected peer"); }
+    catch (UnauthorizedAccessException) {}
+    Console.WriteLine("PASS approval, mask, chat, 24k Unicode, private, pause and resume");
+}
+finally { if (!relay.HasExited) relay.Kill(); await relay.WaitForExitAsync(); }

@@ -65,3 +65,26 @@ jobs:
         if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         timeout-minutes: 5
         run: dotnet "$env:RUNNER_TEMP/conpty/Receiver.dll" --large
+
+  e2ee-preview:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet run --project prototype/E2EE.csproj -c Release
+      - name: Encrypted screen and chat via separate Receiver
+        shell: pwsh
+        run: |
+          dotnet publish receiver/Receiver.csproj -c Release --no-self-contained -p:UseAppHost=false -o "$env:RUNNER_TEMP/relay"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build receiver/Receiver.csproj -c Release -p:TunnelTest=true -o "$env:RUNNER_TEMP/check"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet "$env:RUNNER_TEMP/check/Receiver.dll" "$env:RUNNER_TEMP/relay/Receiver.dll"

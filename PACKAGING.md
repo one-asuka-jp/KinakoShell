@@ -1,4 +1,4 @@
-# 0.4.4 Beta の配布 ZIP を作る
+# 0.5.0 Preview 2 の配布 ZIP を作る
 
 配布担当者向けです。通常の利用者は Windows 版の ZIP を展開して KinakoShell.exe を開いてください。
 
@@ -9,7 +9,8 @@
 ```powershell
 dotnet publish KinakoShell.csproj -c Release -r win-x64 --self-contained false -p:EnableWindowsTargeting=true -o publish/win
 dotnet publish receiver/Receiver.csproj -c Release --no-self-contained -p:UseAppHost=false -o publish/receiver
-python tools/package.py publish/win publish/receiver publish/packages
+dotnet publish prototype/E2EE.csproj -c Release -o publish/viewer
+python tools/package.py publish/win publish/receiver publish/viewer publish/packages
 ```
 
 毎回クリーンなソースと新しい出力先を使います。梱包先が既にある場合は別名を指定します。publish の出力だけでは権利表示や説明書が揃いません。スクリプトは指定したファイルのみを収録し、欠落・空ファイル・ZIP の内容不一致で停止します。途中で停止した出力は配布しません。

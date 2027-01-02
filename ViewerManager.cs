@@ -42,7 +42,7 @@ internal sealed partial class LivePanels
         foreach (var (title, prop, width) in new[] {
             ("ID","Code",62),(Ui.Get("Status"),"State",108),(Ui.Get("RegisteredName"),"Name",130),(Ui.Get("LastRead"),"Last",92),(Ui.Get("ClaimedName"),"Label",118),
             (Ui.Get("SourceIP"),"Address",132),(Ui.Get("Requested"),"Requested",92),(Ui.Get("ApprovedAt"),"Approved",92),(Ui.Get("Reads"),"Reads",55),("SSE","Active",48),(Ui.Get("Fingerprint"),"ShortKey",130) })
-            grid.Columns.Add(new GridViewColumn { Header = title, Width = width, DisplayMemberBinding = new Binding(prop) });
+            grid.Columns.Add(new GridViewColumn { Header = title, Width = width, DisplayMemberBinding = new System.Windows.Data.Binding(prop) });
         roster.View = grid;
         roster.SelectionChanged += (_,_) =>
         {
@@ -73,6 +73,7 @@ internal sealed partial class LivePanels
         foreach (var (title, action) in new[] { (Ui.Get("Register"),"register"), (Ui.Get("Approve"),"approve"), (Ui.Get("Suspend"),"disconnect"),
             (Ui.Get("AddTestViewer"),"test"), (Ui.Get("Deny"),"reject"), (Ui.Get("DeniedViewers"),"list") })
         {
+            if (action == "test" && endpoint.Length == 0) continue;
             var button = new Button { Content = title };
             if (action is "test" or "reject")
             {

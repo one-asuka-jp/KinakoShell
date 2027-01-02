@@ -1,0 +1,99 @@
+using System.IO;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+namespace KinakoShell;
+
+// Pin the identity independently of the relay. No private key in the binding.
+internal sealed record Binding(byte[] Identity, byte[] Certificate, byte[] Signature)
+{
+    internal static byte[] Statement(Guid session, bool publisher, byte[] cert) =>
+        Encoding.ASCII.GetBytes($"KinakoShell/0.5-preview/1\n{session:N}\n{(publisher ? "publisher" : "viewer")}\n{Convert.ToHexString(cert)}");
+
+    internal byte[] Verify(Guid session, bool publisher, string expectedFingerprint)
+    {
+        if (Identity.Length != 64 || Certificate.Length != 32 || Signature.Length != 64 ||
+            Convert.ToHexString(SHA256.HashData(Identity)) != expectedFingerprint)
+            throw new AuthenticationException("Unknown identity");
+        using var key = ECDsa.Create(new ECParameters {
+            Curve = ECCurve.NamedCurves.nistP256,
+            Q = new ECPoint { X = Identity[..32], Y = Identity[32..] }
+        });
+        if (!key.VerifyData(Statement(session, publisher, Certificate), Signature, HashAlgorithmName.SHA256,
+            DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+            throw new AuthenticationException("Invalid session binding");
+        return Certificate.ToArray();
+    }
+}
+
+internal sealed class Peer : IDisposable
+{
+    readonly X509Certificate2 certificate;
+    readonly bool publisher;
+    // Schannel needs a named user key. Do not export it or install a trusted root.
+    readonly CngKey? windowsKey;
+    public Binding Offer { get; }
+    public Peer(ECDsa identity, Guid session, bool publisher)
+    {
+        this.publisher = publisher;
+        if (OperatingSystem.IsWindows())
+            windowsKey = CngKey.Create(CngAlgorithm.ECDsaP256, "KinakoPreview-" + Guid.NewGuid().ToString("N"),
+                new CngKeyCreationParameters { ExportPolicy = CngExportPolicies.None, KeyUsage = CngKeyUsages.Signing });
+        try
+        {
+            using ECDsa ephemeral = OperatingSystem.IsWindows() ? new ECDsaCng(windowsKey!) :
+                ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest("CN=kinako.invalid", ephemeral, HashAlgorithmName.SHA256);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature,true));
+            var now = DateTimeOffset.UtcNow;
+            certificate = request.CreateSelfSigned(now.AddMinutes(-1),now.AddMinutes(15));
+            var digest = certificate.GetCertHash(HashAlgorithmName.SHA256);
+            var q = identity.ExportParameters(false).Q;
+            Offer = new([.. q.X!, .. q.Y!], digest, identity.SignData(Binding.Statement(session,publisher,digest),
+                HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        }
+        catch { certificate?.Dispose(); RemoveKey(); throw; }
+    }
+
+    void RemoveKey()
+    {
+        if (OperatingSystem.IsWindows() && windowsKey != null)
+        {
+            try { windowsKey.Delete(); }
+            finally { windowsKey.Dispose(); }
+        }
+    }
+
+    public async Task<SslStream> Connect(Stream transport, Guid session, Binding remote, string approved, CancellationToken ct)
+    {
+        byte[] pin = remote.Verify(session, !publisher, approved);
+        // Self-signed session certificates are trusted solely by their signed exact pin.
+        var tls = new SslStream(transport,false,(_,cert,_,_) => cert is X509Certificate2 leaf &&
+            DateTime.UtcNow >= leaf.NotBefore.ToUniversalTime() && DateTime.UtcNow <= leaf.NotAfter.ToUniversalTime() &&
+            CryptographicOperations.FixedTimeEquals(pin, leaf.GetCertHash(HashAlgorithmName.SHA256)));
+        try
+        {
+            if (publisher)
+                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions {
+                    ServerCertificate = certificate, ClientCertificateRequired = true,
+                    EnabledSslProtocols = SslProtocols.Tls13, AllowTlsResume = false
+                },ct);
+            else
+                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions {
+                    TargetHost = "kinako.invalid", ClientCertificates = new() { certificate },
+                    EnabledSslProtocols = SslProtocols.Tls13, AllowTlsResume = false
+                },ct);
+            if (!tls.IsMutuallyAuthenticated || !tls.IsEncrypted) throw new AuthenticationException();
+            return tls;
+        }
+        catch { tls.Dispose(); throw; }
+    }
+    public void Dispose()
+    {
+        try { certificate.Dispose(); }
+        finally { RemoveKey(); }
+    }
+}

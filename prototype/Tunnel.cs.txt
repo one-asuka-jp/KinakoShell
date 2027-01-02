@@ -1,0 +1,104 @@
+using System.IO;
+using System.Net.WebSockets;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Buffers.Binary;
+
+namespace KinakoShell;
+
+internal sealed class SocketPipe(ClientWebSocket socket) : Stream
+{
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+    {
+        if (buffer.IsEmpty) return 0;
+        while (true)
+        {
+            var part = await socket.ReceiveAsync(buffer,ct);
+            if (part.MessageType != WebSocketMessageType.Binary) throw new EndOfStreamException();
+            if (part.Count > 0) return part.Count;
+        }
+    }
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct = default) =>
+        socket.SendAsync(data,WebSocketMessageType.Binary,true,ct);
+    public override bool CanRead => true;
+    public override bool CanWrite => true;
+    public override bool CanSeek => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() {}
+    public override int Read(byte[] b,int i,int n) => throw new NotSupportedException();
+    public override void Write(byte[] b,int i,int n) => throw new NotSupportedException();
+    public override long Seek(long n,SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long n) => throw new NotSupportedException();
+    protected override void Dispose(bool disposing) { if (disposing) socket.Dispose(); base.Dispose(disposing); }
+}
+
+internal record Publication(bool Approved, string? Screen, string[] Chat);
+internal record Response(string? Message);
+internal sealed class Tunnel : IDisposable
+{
+    readonly ClientWebSocket socket = new();
+    readonly Peer peer;
+    readonly Guid room;
+    readonly bool publisher;
+    SslStream? tls;
+    public static string Fingerprint(ECDsa key)
+    {
+        var q = key.ExportParameters(false).Q;
+        return Convert.ToHexString(SHA256.HashData(q.X!.Concat(q.Y!).ToArray()));
+    }
+    public Tunnel(ECDsa identity, Guid id, bool host)
+    {
+        room = id;
+        publisher = host;
+        peer = new Peer(identity,id,host);
+    }
+    public async Task Connect(Uri endpoint,string? bearer,string pin,Action ready,CancellationToken ct)
+    {
+        if (endpoint.Scheme != "wss" && !(endpoint.Scheme == "ws" && endpoint.IsLoopback))
+            throw new InvalidOperationException("WSS required");
+        socket.Options.Proxy = null;
+        if (publisher) socket.Options.SetRequestHeader("Authorization","Bearer "+bearer);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        await socket.ConnectAsync(new Uri(endpoint,$"/e2ee?room={room:N}"),timeout.Token);
+        ready();
+        var pipe = new SocketPipe(socket);
+        await Write(pipe,peer.Offer,timeout.Token);
+        var remote = await Read<Binding>(pipe,2048,timeout.Token);
+        tls = await peer.Connect(pipe,room,remote,pin,timeout.Token);
+    }
+    static async Task Write<T>(Stream stream,T item,CancellationToken ct)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(item);
+        var prefix = new byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(prefix,bytes.Length);
+        await stream.WriteAsync(prefix.AsMemory(),ct);
+        await stream.WriteAsync(bytes.AsMemory(),ct);
+    }
+    static async Task<T> Read<T>(Stream stream,int max,CancellationToken ct)
+    {
+        var prefix = new byte[4];
+        await stream.ReadExactlyAsync(prefix,ct);
+        int n = BinaryPrimitives.ReadInt32BigEndian(prefix);
+        if (n < 1 || n > max) throw new InvalidDataException();
+        var bytes = new byte[n];
+        await stream.ReadExactlyAsync(bytes,ct);
+        return JsonSerializer.Deserialize<T>(bytes) ?? throw new InvalidDataException();
+    }
+    public async Task<Response> Publish(Publication item,CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        await Write(tls!,item,timeout.Token);
+        return await Read<Response>(tls!,8192,timeout.Token);
+    }
+    public Task<Publication> Receive(CancellationToken ct) => Read<Publication>(tls!,524288,ct);
+    public Task Reply(Response item,CancellationToken ct) => Write(tls!,item,ct);
+    public void Dispose()
+    {
+        socket.Dispose();
+        try { tls?.Dispose(); } finally { peer.Dispose(); }
+    }
+}

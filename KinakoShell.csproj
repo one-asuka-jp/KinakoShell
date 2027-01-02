@@ -2,13 +2,14 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
-    <Version>0.4.4</Version>
+    <Version>0.5.0-preview.2</Version>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Platforms>AnyCPU</Platforms>
   </PropertyGroup>
-<ItemGroup><Compile Remove="receiver/**/*.cs"/><FrameworkReference Include="Microsoft.AspNetCore.App"/></ItemGroup>
+  <ItemGroup><Compile Include="prototype/Peer.cs.txt;prototype/Tunnel.cs.txt"/></ItemGroup>
+<ItemGroup><Compile Remove="receiver/**/*.cs;prototype/**/*.cs"/><FrameworkReference Include="Microsoft.AspNetCore.App"/></ItemGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0"/>
     <Content Include="WPF-UI-LICENSE.md" CopyToOutputDirectory="PreserveNewest"/>

@@ -1,0 +1,35 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace KinakoShell;
+
+// A separate process with no endpoint identities, certificates or application parser.
+internal static class Relay
+{
+    public static async Task Run()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var listener = new TcpListener(IPAddress.Loopback,0);
+        listener.Start(2);
+        Console.WriteLine(((IPEndPoint)listener.LocalEndpoint).Port);
+        using var a = await listener.AcceptTcpClientAsync(timeout.Token);
+        using var b = await listener.AcceptTcpClientAsync(timeout.Token);
+        listener.Stop();
+        async Task<long> Forward(TcpClient from, TcpClient to)
+        {
+            var buffer = new byte[16384];
+            long total = 0;
+            while (true)
+            {
+                int n = await from.GetStream().ReadAsync(buffer, timeout.Token);
+                if (n == 0) break;
+                await to.GetStream().WriteAsync(buffer.AsMemory(0,n),timeout.Token);
+                total += n;
+            }
+            to.Client.Shutdown(SocketShutdown.Send);
+            return total;
+        }
+        var sizes = await Task.WhenAll(Forward(a,b),Forward(b,a));
+        Console.WriteLine($"Relay: {sizes[0]} / {sizes[1]} bytes");
+    }
+}

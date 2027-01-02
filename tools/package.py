@@ -1,4 +1,4 @@
-"""Package the framework-dependent 0.4.4 Windows and 0.4.4 Receiver builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.5 Preview 2 Windows and 0.5 Preview 2 Receiver builds. See PACKAGING.md."""
 import hashlib
 import xml.etree.ElementTree as ET
 import sys
@@ -9,9 +9,9 @@ root = Path(__file__).resolve().parents[1]
 version = ET.parse(root / "KinakoShell.csproj").findtext(".//Version")
 if not version or ET.parse(root / "receiver/Receiver.csproj").findtext(".//Version") != version:
     sys.exit("Windows and Receiver versions must match")
-if len(sys.argv) != 4:
-    sys.exit("Usage: python tools/package.py WIN_DIR RECEIVER_DIR NEW_OUTPUT_DIR")
-win, recv, out = map(Path, sys.argv[1:])
+if len(sys.argv) != 5:
+    sys.exit("Usage: python tools/package.py WIN_DIR RECEIVER_DIR VIEWER_DIR NEW_OUTPUT_DIR")
+win, recv, secure, out = map(Path, sys.argv[1:])
 
 
 def files(base, names):
@@ -39,7 +39,7 @@ def package(name, entries):
     return path.read_bytes()
 
 
-viewer = files(root, "LICENSE CHANGELOG.md ARCHITECTURE.md viewer.py AI-SETUP.md AI-PROMPT.md SECURITY.md AUTH.md CHAT.md")
+viewer = files(root, "LICENSE E2EE.md CHANGELOG.md ARCHITECTURE.md viewer.py AI-SETUP.md AI-PROMPT.md SECURITY.md AUTH.md CHAT.md")
 receiver = {**viewer, **files(root, "RECEIVER-SETUP.md LIVE.md MASKS.md setup_serve.py PORTS.md"),
             **files(recv, "Receiver.dll Receiver.deps.json Receiver.runtimeconfig.json ja/Receiver.resources.dll")}
 windows = files(win, """
@@ -58,9 +58,13 @@ README.md GUIDE.md QUICK.md MASKS.md AI.md LIVE.md RECEIVER-SETUP.md PACKAGING.m
 """))
 windows.update(viewer)
 out.mkdir(parents=True, exist_ok=False)
+secureViewer = files(secure, "E2EE.dll E2EE.runtimeconfig.json E2EE.deps.json ja/E2EE.resources.dll")
+secureViewer.update(files(root,"LICENSE E2EE.md"))
+secureViewer["viewer.cmd"] = (root / "prototype/viewer.cmd").read_text().replace("\n","\r\n").encode("ascii")
+windows["Viewer/KinakoE2Viewer.zip"] = package("KinakoE2Viewer.zip",secureViewer)
 windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)
 windows["Viewer/KinakoViewer.zip"] = package("KinakoViewer.zip", viewer)
-package(f"KinakoShell-{version}-beta-win-x64.zip", windows)
+package(f"KinakoShell-{version}-win-x64.zip", windows)
 with (out / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as manifest:
     for path in sorted(out.glob("*.zip")):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=manifest)

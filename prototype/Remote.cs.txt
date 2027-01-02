@@ -1,0 +1,54 @@
+using System.Security.Cryptography;
+using System.Threading.Channels;
+
+namespace KinakoShell;
+
+internal static class Remote
+{
+    // Do not emit terminal control sequences received from a peer.
+    static string Clean(string s) => new(s.Where(c => c is '\r' or '\n' or '\t' ||
+        (!char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format)).ToArray());
+
+    public static async Task Viewer(string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        using var identity = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        if (args.Length == 2) identity.ImportFromPem(File.ReadAllText(args[1]));
+        Console.WriteLine("Viewer SHA-256 / 配信者に直接伝える指紋");
+        Console.WriteLine(Tunnel.Fingerprint(identity));
+        Console.WriteLine("Paste trusted publisher invitation / 配信者から直接受け取った招待を入力");
+        var fields = (Console.ReadLine() ?? "").Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length != 3 || !Guid.TryParseExact(fields[1],"N",out var room) ||
+            fields[2].Length != 64 || !fields[2].All(Uri.IsHexDigit)) throw new InvalidDataException("Invitation");
+        var uri = new Uri(fields[0]);
+        if (uri.Scheme != "wss" || !uri.Host.EndsWith(".ts.net",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Tailscale WSS required");
+        using var link = new Tunnel(identity,room,false);
+        await link.Connect(uri,null,fields[2].ToUpperInvariant(),()=>{},default);
+        Console.WriteLine("TLS 1.3 · waiting for approval / 承認待ち");
+        var input = Channel.CreateBounded<string>(4);
+        int approved = 0;
+        _ = Task.Run(async () => {
+            while (Console.ReadLine() is string line)
+                if (Volatile.Read(ref approved) == 1 && !string.IsNullOrWhiteSpace(line) && line.Length <= 500 &&
+                    !line.Any(char.IsControl)) await input.Writer.WriteAsync(line);
+                else Console.WriteLine("Not sent / 未送信");
+        });
+        string? previous = null;
+        while (true)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var item = await link.Receive(timeout.Token);
+            if (Interlocked.Exchange(ref approved,item.Approved ? 1 : 0) != (item.Approved ? 1 : 0))
+                Console.WriteLine(item.Approved ? "Approved / 承認済み · Enter to chat" : "Paused / 承認停止");
+            if (!item.Approved) while (input.Reader.TryRead(out _)) {}
+            if (item.Screen != previous)
+            {
+                Console.WriteLine(item.Screen == null ? "[Private / 閲覧禁止]" : Clean(item.Screen));
+                previous = item.Screen;
+            }
+            foreach (var message in item.Chat) Console.WriteLine("HOST > " + Clean(message));
+            await link.Reply(new(item.Approved && input.Reader.TryRead(out var line) ? line : null),timeout.Token);
+        }
+    }
+}

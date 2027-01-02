@@ -25,6 +25,13 @@
   <TextBlock TextWrapping="Wrap" Text="{loc:Text TailscaleServeHTTPSPortsCheckFor}"/>
   <TextBlock Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}" Text="{loc:Text UbuntuWriteKeyNeverShareWith}" Margin="0,12,0,4"/>
   <PasswordBox Name="Secret" Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}" Padding="5"/>
+  <StackPanel Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}">
+   <CheckBox Name="Encrypted" Content="{loc:Text SecurePreview}" Margin="0,10,0,4"/>
+   <StackPanel Visibility="{Binding IsChecked, ElementName=Encrypted, Converter={StaticResource RemoteVisibility}}">
+    <TextBlock Text="{loc:Text PeerPin}" TextWrapping="Wrap"/>
+    <TextBox Name="PeerPinBox" Padding="5" FontFamily="Consolas"/>
+   </StackPanel>
+  </StackPanel>
   <DockPanel Margin="0,12,0,0">
    <TextBlock VerticalAlignment="Center" Text="{loc:Text LimitMin}"/>
    <TextBox Name="MinutesBox" Text="10" Width="80" Padding="5" MaxLength="4"/>

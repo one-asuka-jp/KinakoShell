@@ -142,11 +142,20 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             k.Limits.MaxRequestBodySize = 131072;
         });
         app = builder.Build();
+        var encryptedRelay = new E2Relay();
+        if (writeKey != null) app.UseWebSockets();
         app.Run(async context =>
         {
             var req = context.Request;
             context.Response.Headers.CacheControl = "no-store";
             var auth = req.Headers.Authorization.ToString();
+            if (writeKey != null && req.Path == "/e2ee")
+            {
+                bool publisher = context.Connection.LocalPort == WritePort;
+                if (publisher && !Matches(auth,writeKey)) { context.Response.StatusCode = 401; return; }
+                await encryptedRelay.Handle(context,publisher);
+                return;
+            }
             IResult result = Results.NotFound();
             if (context.Connection.LocalPort == ReadPort)
             {
