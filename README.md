@@ -1,4 +1,4 @@
-# KinakoShell 0.5.0 Preview 8
+# KinakoShell 0.5.0 Preview 9
 
 **[E2EE 試験手順](E2EE.md)**　この開発版は専用 Viewer と Ubuntu Receiver を使う1対1の試作です。以下は従来版の説明です。
 

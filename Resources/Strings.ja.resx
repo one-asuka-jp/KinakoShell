@@ -1336,4 +1336,6 @@ SHA-256  {5}</value>
   <data name="ChatFrameColor" xml:space="preserve"><value>閲覧者の発言枠色</value></data>
   <data name="HostFrameColor" xml:space="preserve"><value>配信者の発言枠色</value></data>
   <data name="ChatColorSaveFailed" xml:space="preserve"><value>色を保存できませんでした。今回の共有のみ反映します。</value></data>
+  <data name="ChatNamesOnly" xml:space="preserve"><value>名前のみ</value></data>
+  <data name="ChatNamesHelp" xml:space="preserve"><value>ID・時刻・指紋を隠します。同名の発言者には ID を表示します。</value></data>
 </root>

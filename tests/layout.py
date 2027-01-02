@@ -133,3 +133,8 @@ assert len(set(colors)) == 8
 chat_ratio = min(ratio_hex(color,'#101C2A') for color in colors)
 assert min(log_ratio,chat_ratio) >= 4.5
 print(f"PASS log header {log_ratio:.2f}:1 and chat palette {chat_ratio:.2f}:1 minimum")
+
+paper = ['#' + ''.join(f'{int(int(c[i:i+2],16)*0.52):02X}' for i in (1,3,5)) for c in colors]
+paper_ratio = min(ratio_hex(c,'#FFFFFF') for c in paper + ['#191970','#2F4F4F','#006400','#8B4513'])
+assert paper_ratio >= 4.5
+print(f"PASS white chat contrast {paper_ratio:.2f}:1 minimum")

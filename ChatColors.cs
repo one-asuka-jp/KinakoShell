@@ -17,6 +17,17 @@ internal sealed class ChatColors
         brush.Freeze();
         return (Brush)brush;
     }).ToArray();
+    // Preserve saved colors on dark controls, deepen the same hues on white paper.
+    static readonly Brush[] Paper = Palette.Cast<SolidColorBrush>().Select(b =>
+    {
+        var c = b.Color;
+        var brush = new SolidColorBrush(Color.FromRgb((byte)(c.R * 0.52), (byte)(c.G * 0.52), (byte)(c.B * 0.52)));
+        brush.Freeze();
+        return (Brush)brush;
+    }).ToArray();
+
+    public Brush OnWhite(string key) => Paper[Array.IndexOf(Palette,Get(key))];
+
     readonly Dictionary<string,int> assigned = new();
     public int Version { get; private set; }
     public Brush Get(string key)
