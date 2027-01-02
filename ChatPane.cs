@@ -34,9 +34,10 @@ internal sealed class ChatPane : DockPanel
         {
             var header = headers[m.Id];
             var name = DisplayName(m);
-            string label = compact && !duplicates.Contains(name) && !string.IsNullOrWhiteSpace(name)
-                ? name : (m.Code + "  " + name).TrimEnd();
-            string detail = compact ? "" : $"  {m.Time.LocalDateTime:HH:mm}  {m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)]}";
+            string label = string.IsNullOrWhiteSpace(name) ? m.Code :
+                compact && !duplicates.Contains(name) ? name : $"{name} ({m.Code})";
+            string detail = compact ? "" : $"{m.Time.LocalDateTime:HH:mm}  " +
+                (m.Fingerprint.Length == 0 ? "" : m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)] + "  ");
             if (header.Name.Text != label) header.Name.Text = label;
             if (header.Detail.Text != detail) header.Detail.Text = detail;
         }
@@ -66,7 +67,7 @@ internal sealed class ChatPane : DockPanel
         Padding = new Thickness(7), Margin = new Thickness(8)
     };
     readonly Button send = new() { Content = Ui.Get("Send"), Margin = new Thickness(8) };
-    readonly TextBlock hint = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8), Foreground = Muted };
+    readonly TextBlock hint = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8), Foreground = Brushes.Wheat };
     long latest;
     bool busy;
 
@@ -102,11 +103,11 @@ internal sealed class ChatPane : DockPanel
             if (host != null) host.SizeChanged -= LimitWidth;
             host = null;
         };
-        Background = Brushes.White;
+        Background = new SolidColorBrush(Color.FromRgb(25,35,48));
         var title = new TextBlock { Text = Ui.Get("SessionChat"), FontWeight = FontWeights.Bold,
-            Foreground = Ink, Margin = new Thickness(10) };
+            Foreground = Brushes.White, Margin = new Thickness(10) };
         var badge = new TextBlock { Text = encrypted ? "● E2EE" : "● " + Ui.Get("ChatNoE2EE"),
-            Foreground = encrypted ? Brushes.DarkGreen : Brushes.SaddleBrown, Margin = new Thickness(10,10,10,0) };
+            Foreground = encrypted ? Brushes.Aquamarine : Brushes.Orange, Margin = new Thickness(10,10,10,0) };
         SetDock(badge,Dock.Top);
         Children.Add(badge);
         SetDock(title, Dock.Top);
@@ -136,7 +137,11 @@ internal sealed class ChatPane : DockPanel
             SetDock(paste, Dock.Bottom);
             Children.Add(paste);
         }
-        Children.Add(history);
+        Children.Add(new Border {
+            Child = history, Background = Brushes.White, BorderBrush = Brushes.LightSteelBlue,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(3), Margin = new Thickness(8,0,8,8)
+        });
         Refresh(null);
         send.Click += async (_,_) => await Submit();
         input.KeyDown += async (_,e) =>
@@ -209,9 +214,9 @@ internal sealed class ChatPane : DockPanel
             var name = new Run { Foreground = accent, FontWeight = FontWeights.Bold };
             var detail = new Run { Foreground = Muted, FontSize = 12 };
             headers[m.Id] = (name,detail);
-            box.Inlines.Add(name);
             box.Inlines.Add(detail);
-            box.Inlines.Add(new LineBreak());
+            box.Inlines.Add(name);
+            box.Inlines.Add(new Run(" │ ") { Foreground = accent });
             box.Inlines.Add(new Run(m.Message));
             blocks.Add(box);
         }

@@ -1,4 +1,4 @@
-"""Package the framework-dependent 0.5 Preview 9 Windows and 0.5 Preview 9 Receiver builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.5 Preview 10 Windows and 0.5 Preview 10 Receiver builds. See PACKAGING.md."""
 import hashlib
 import xml.etree.ElementTree as ET
 import sys

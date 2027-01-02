@@ -95,8 +95,13 @@ public partial class LiveWindow : Window
 
     void UpdateLogSummary(object sender, RoutedEventArgs e)
     {
-        LogSummary.Text = IncludeRaw ? Ui.Get("LogRawEnabled") :
-            LogSession.IsChecked == true || LogMasked.IsChecked == true ? Ui.Get("LogEnabled") : Ui.Get("LoggingOff");
+        bool session = LogSession.IsChecked == true;
+        bool masked = LogMasked.IsChecked == true;
+        LogSummary.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
+            session ? "LogSessionInk" : masked ? "LogOnInk" : "LogOffInk");
+        LogSummary.Text = session
+            ? "※ " + Ui.Get("LogSessionEnabled") + (IncludeRaw ? " · " + Ui.Get("LogRawEnabled") : "")
+            : masked ? Ui.Get("LogEnabled") : Ui.Get("LoggingOff");
     }
 
     private async void DetectHost(object sender, RoutedEventArgs e)

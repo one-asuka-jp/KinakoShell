@@ -1338,4 +1338,5 @@ SHA-256  {5}</value>
   <data name="ChatColorSaveFailed" xml:space="preserve"><value>Could not save the color. It applies only to this session.</value></data>
   <data name="ChatNamesOnly" xml:space="preserve"><value>Names only</value></data>
   <data name="ChatNamesHelp" xml:space="preserve"><value>Hide IDs, times and fingerprints. Matching names keep their IDs.</value></data>
+  <data name="LogSessionEnabled" xml:space="preserve"><value>Logging on (session included)</value></data>
 </root>

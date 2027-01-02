@@ -126,6 +126,9 @@ logs = live.find(".//{*}Expander[@Name='LogOptions']")
 header = logs.find(".//{*}Border[@{http://schemas.microsoft.com/winfx/2006/xaml}Name='Bar']")
 fills = [header.get("Background")] + [x.get("Value") for x in logs.findall(".//{*}Setter[@Property='Background']")]
 inks = [logs.find(".//{*}Path").get("Stroke"), logs.find(".//{*}TextBlock").get("Foreground"), resources['ShellWarning'].get('Color')]
+log_inks = [item.get("Color") for item in live.findall(".//{*}SolidColorBrush") if item.get(key,"").startswith("Log")]
+assert len(set(log_inks)) == 3 and "#FFFFFF" in log_inks
+inks.extend(log_inks)
 assert len(fills) == 4
 log_ratio = min(ratio_hex(ink,fill) for ink in inks for fill in fills)
 colors = re.findall(r'#[0-9A-F]{6}', (root/'ChatColors.cs').read_text())
