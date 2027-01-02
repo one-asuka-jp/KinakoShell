@@ -1,4 +1,4 @@
-> この文書は初期の単体試験用です。0.5.0 Preview 2 の本体・Receiver・専用 Viewer を使う場合は [実機試験手順](../E2EE.md) を参照してください。
+> この文書は初期の単体試験用です。0.5.0 Preview 3 の本体・Receiver・専用 Viewer を使う場合は [実機試験手順](../E2EE.md) を参照してください。
 
 # KinakoShell 0.5.0 preview 1 — E2EE 通信試験
 

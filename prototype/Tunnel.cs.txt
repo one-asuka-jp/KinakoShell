@@ -34,7 +34,7 @@ internal sealed class SocketPipe(ClientWebSocket socket) : Stream
     protected override void Dispose(bool disposing) { if (disposing) socket.Dispose(); base.Dispose(disposing); }
 }
 
-internal record Publication(bool Approved, string? Screen, string[] Chat);
+internal record Publication(bool Approved, string? Screen, string[] Chat, bool Review = false);
 internal record Response(string? Message);
 internal sealed class Tunnel : IDisposable
 {

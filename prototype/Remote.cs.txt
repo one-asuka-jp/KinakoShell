@@ -35,6 +35,7 @@ internal static class Remote
                 else Console.WriteLine("Not sent / 未送信");
         });
         string? previous = null;
+        bool? lastReview = null;
         while (true)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -42,10 +43,22 @@ internal static class Remote
             if (Interlocked.Exchange(ref approved,item.Approved ? 1 : 0) != (item.Approved ? 1 : 0))
                 Console.WriteLine(item.Approved ? "Approved / 承認済み · Enter to chat" : "Paused / 承認停止");
             if (!item.Approved) while (input.Reader.TryRead(out _)) {}
-            if (item.Screen != previous)
+            if (!item.Approved)
             {
-                Console.WriteLine(item.Screen == null ? "[Private / 閲覧禁止]" : Clean(item.Screen));
+                lastReview = null;
+                previous = null;
+            }
+            else if (item.Screen != previous || lastReview != item.Review)
+            {
+                if (item.Review)
+                    Console.WriteLine(item.Screen == null
+                        ? "[Review: private / 随時確認・公開待ち]"
+                        : "[Review: snapshot received / 随時確認・確定文を受信]");
+                else if (item.Screen == null) Console.WriteLine("[Private / 閲覧禁止]");
+                else if (lastReview != false) Console.WriteLine("[Live / フルライブ]");
+                if (item.Screen != null) Console.WriteLine(Clean(item.Screen));
                 previous = item.Screen;
+                lastReview = item.Review;
             }
             foreach (var message in item.Chat) Console.WriteLine("HOST > " + Clean(message));
             await link.Reply(new(item.Approved && input.Reader.TryRead(out var line) ? line : null),timeout.Token);

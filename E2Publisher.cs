@@ -28,13 +28,16 @@ internal sealed partial class LiveReceiver
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
-            if (!Update(id,value ?? "",value == null,review && value != null)) throw new InvalidDataException("Session expired");
+            // LivePanels passes only its approved snapshot in review mode.
+            // Use the same persistent update as the built-in and remote v4 paths.
+            // The legacy v5 route expires its snapshots after 30 seconds.
+            if (!Update(id,value ?? "",value == null)) throw new InvalidDataException("Session expired");
             var v = viewers.SingleOrDefault(x => x.Fingerprint == hash);
             if (v == null || v.State is "banned" or "revoked" or "rejected") throw new UnauthorizedAccessException();
             var allowed = v.State == "approved";
             var lines = allowed ? chat.Where(c => c.Id > sentChat && c.Code == "HOST").Select(c => c.Message).ToArray() : [];
             sentChat = chatId;
-            frame = new(allowed,allowed && !blocked ? text : null,lines);
+            frame = new(allowed,allowed && !blocked ? text : null,lines,review);
             version = revision;
             epoch = epochs[hash];
         }
