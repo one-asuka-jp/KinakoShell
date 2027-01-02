@@ -9,11 +9,10 @@ namespace KinakoShell;
 internal sealed class ChatPane : DockPanel
 {
     readonly ChatColors colors;
-    readonly bool encrypted;
     int colorVersion;
     readonly System.Windows.Controls.Primitives.ToggleButton namesOnly = new()
     {
-        Content = Ui.Get("ChatNamesOnly"), Margin = new Thickness(8),
+        IsChecked = true, Content = Ui.Get("ChatNamesOnly"), Margin = new Thickness(8),
         ToolTip = Ui.Get("ChatNamesHelp"), MinHeight = 32
     };
     readonly Dictionary<long,(Run Name,Run Detail)> headers = new();
@@ -81,7 +80,6 @@ internal sealed class ChatPane : DockPanel
     {
         this.publisher = publisher;
         this.colors = colors;
-        this.encrypted = encrypted;
         const double initialWidth = 294;
         Width = initialWidth;
         MinWidth = 270;
@@ -113,10 +111,9 @@ internal sealed class ChatPane : DockPanel
         Background = new SolidColorBrush(Color.FromRgb(25,35,48));
         var title = new TextBlock { Text = Ui.Get("SessionChat"), FontWeight = FontWeights.Bold,
             Foreground = Brushes.White, Margin = new Thickness(10) };
-        var badge = new TextBlock { Text = encrypted ? "● E2EE" : "● " + Ui.Get("ChatNoE2EE"),
-            Foreground = encrypted ? Brushes.Aquamarine : Brushes.Orange, Margin = new Thickness(10,10,10,0) };
-        SetDock(badge,Dock.Top);
-        Children.Add(badge);
+        title.Inlines.Add(new Run("  ·  " + (encrypted ? Ui.Get("ChatE2EEOn") : Ui.Get("ChatNoE2EE"))) {
+            FontSize = 12, Foreground = Brushes.LightGray, FontWeight = FontWeights.Normal });
+        title.TextWrapping = TextWrapping.Wrap;
         SetDock(title, Dock.Top);
         Children.Add(title);
         var actions = new DockPanel { LastChildFill = false };
@@ -223,11 +220,17 @@ internal sealed class ChatPane : DockPanel
                         5, TextDecorationUnit.Pixel, TextDecorationUnit.Pixel)
                 }
             };
-            band.Inlines.Add(new Run("\u00A0\u00A0● ") { Foreground = host ? Muted : encrypted ? Brushes.DarkGreen : Brushes.SaddleBrown });
+            var marker = new Run("●\u00A0") {
+                Foreground = host ? Brushes.RoyalBlue : m.ViaE2EE ? Brushes.Green : Brushes.Chocolate,
+                FontSize = 16,
+                ToolTip = host ? Ui.Get("Publisher") : m.ViaE2EE ? Ui.Get("ChatE2EEOn") : Ui.Get("ChatNoE2EE")
+            };
             var name = new Run { Foreground = host ? Ink : accent, FontWeight = FontWeights.Bold, FontSize = 15 };
             var detail = new Run { Foreground = Muted, FontSize = 12 };
             headers[m.Id] = (name,detail);
+            band.Inlines.Add(new Run("\u00A0\u00A0"));
             band.Inlines.Add(detail);
+            band.Inlines.Add(marker);
             band.Inlines.Add(name);
             box.Inlines.Add(band);
             box.Inlines.Add(new Run(" │ ") { Foreground = accent });

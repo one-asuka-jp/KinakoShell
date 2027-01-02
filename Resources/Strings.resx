@@ -1341,4 +1341,5 @@ SHA-256  {5}</value>
   <data name="LogSessionEnabled" xml:space="preserve"><value>Logging on (session included)</value></data>
   <data name="ChatPublisherName" xml:space="preserve"><value>Publisher name (optional)</value></data>
   <data name="ChatPublisherHelp" xml:space="preserve"><value>Shown to viewers. Leave blank for Publisher. Use up to 40 letters, digits, spaces or . _ - and avoid masked text.</value></data>
+  <data name="ChatE2EEOn" xml:space="preserve"><value>E2EE on</value></data>
 </root>

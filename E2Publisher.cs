@@ -62,7 +62,7 @@ internal sealed partial class LiveReceiver
                     if (reply.Ack == version) acknowledged = (version,epoch,review);
                     if (reply.Ack == null || reply.Ack == version) Record(hash,version);
                 }
-                if (reply.Message != null && PostChat(id,reply.Message,v) != 204)
+                if (reply.Message != null && PostChat(id,reply.Message,v,viaE2EE:true) != 204)
                     throw new InvalidDataException("Invalid E2EE chat");
             }
             return Stats();

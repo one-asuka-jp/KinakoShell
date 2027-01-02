@@ -104,6 +104,11 @@ try
     if (screen != "API_TOKEN=[MASKED]") throw new Exception();
     var status = await Check(screen,true,"返信","hello");
     if (status.Chat?.Length != 2 || status.Chat[0].Name != "きなこ" || status.Chat.Last().Message != "返信") throw new Exception("Chat mismatch");
+    if (status.Chat[0].ViaE2EE || !status.Chat[1].ViaE2EE) throw new Exception("Incorrect chat origin");
+    var json = System.Text.Json.JsonSerializer.Serialize(status.Chat[1]);
+    if (json.Contains("ViaE2EE") || System.Text.Json.JsonSerializer.Deserialize<LiveReceiver.ChatLine>(
+        json.Insert(1,"\"ViaE2EE\":true,"))!.ViaE2EE) throw new Exception("Remote E2EE flag trusted");
+    Console.WriteLine("PASS publisher and tunnel chat origins, untrusted remote flag ignored");
     await Check(screen,true,same:true,ack:false);
     if ((await Check(screen,true)).Reads != 1) throw new Exception("Duplicate");
     await Check(new string('日',24000),true);

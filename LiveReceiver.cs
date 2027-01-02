@@ -71,7 +71,12 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
         viewers[i] = v with { Active = v.Active + active };
     }
 
-    internal record ChatLine(long Id, DateTimeOffset Time, string Code, string Name, string Fingerprint, string Message);
+    internal record ChatLine(long Id, DateTimeOffset Time, string Code, string Name, string Fingerprint, string Message)
+    {
+        // Only the local, authenticated tunnel can mark a received line as encrypted.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool ViaE2EE { get; init; }
+    }
     readonly Queue<ChatLine> chat = new();
     readonly Dictionary<string, DateTimeOffset> lastPost = new();
     long chatId;
@@ -82,7 +87,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
         return await reader.ReadToEndAsync(request.HttpContext.RequestAborted);
     }
 
-    public int PostChat(string session, string message, Viewer? sender = null)
+    public int PostChat(string session, string message, Viewer? sender = null, bool viaE2EE = false)
     {
         lock (gate)
         {
@@ -95,7 +100,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             var hash = sender?.Fingerprint ?? "";
             if (lastPost.TryGetValue(hash, out var last) && (now - last).TotalSeconds < 1) return 429;
             lastPost[hash] = now;
-            chat.Enqueue(new(++chatId, now, sender?.Code ?? "HOST", sender?.Name ?? publisherName, hash, message.Trim()));
+            chat.Enqueue(new(++chatId, now, sender?.Code ?? "HOST", sender?.Name ?? publisherName, hash, message.Trim()) { ViaE2EE = sender != null && viaE2EE });
             if (chat.Count > 50) chat.Dequeue();
             return 204;
         }
