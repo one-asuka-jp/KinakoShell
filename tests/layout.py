@@ -131,13 +131,31 @@ assert len(set(log_inks)) == 3 and "#FFFFFF" in log_inks
 inks.extend(log_inks)
 assert len(fills) == 4
 log_ratio = min(ratio_hex(ink,fill) for ink in inks for fill in fills)
-colors = re.findall(r'#[0-9A-F]{6}', (root/'ChatColors.cs').read_text())
-assert len(set(colors)) == 8
+source = (root/'ChatColors.cs').read_text()
+def shades(field):
+    row = next(line for line in source.splitlines() if f"string[] {field} =" in line)
+    return re.findall(r'#[0-9A-F]{6}',row)
+colors, paper = shades("Hex"), shades("LightHex")
+assert len(set(colors)) == len(set(paper)) == 8
 chat_ratio = min(ratio_hex(color,'#101C2A') for color in colors)
 assert min(log_ratio,chat_ratio) >= 4.5
 print(f"PASS log header {log_ratio:.2f}:1 and chat palette {chat_ratio:.2f}:1 minimum")
 
-paper = ['#' + ''.join(f'{int(int(c[i:i+2],16)*0.52):02X}' for i in (1,3,5)) for c in colors]
+from math import dist
+from itertools import combinations
+def lab(c):
+    r,g,b=[int(c[i:i+2],16)/255 for i in (1,3,5)]
+    r,g,b=[v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4 for v in (r,g,b)]
+    l=(.41222*r+.53633*g+.05145*b)**(1/3)
+    m=(.2119*r+.6807*g+.1074*b)**(1/3)
+    s=(.0883*r+.2817*g+.63*b)**(1/3)
+    return (.21045*l+.79362*m-.00407*s,1.978*l-2.429*m+.451*s,.026*l+.783*m-.809*s)
+
+for palette_values in (colors,paper):
+    smallest = min(dist(lab(a),lab(b)) for a,b in combinations(palette_values,2))
+    assert smallest >= .10
+    print(f"PASS minimum OKLab separation {smallest:.3f}")
+
 paper_ratio = min(ratio_hex(c,'#FFFFFF') for c in paper + ['#191970','#2F4F4F','#006400','#8B4513'])
 assert paper_ratio >= 4.5
 print(f"PASS white chat contrast {paper_ratio:.2f}:1 minimum")

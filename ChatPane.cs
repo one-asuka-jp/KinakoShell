@@ -25,9 +25,14 @@ internal sealed class ChatPane : DockPanel
     string DisplayName(LiveReceiver.ChatLine line) =>
         line.Code == "HOST" ? publisher ?? line.Name : line.Name;
 
+    static string Speaker(LiveReceiver.ChatLine line) => line.Code == "HOST" ? "HOST" : line.Fingerprint;
+
     void UpdateHeaders()
     {
         bool compact = namesOnly.IsChecked == true;
+        var reused = visible.GroupBy(m => colors.OnWhite(Speaker(m)))
+            .Where(group => group.Select(Speaker).Distinct().Skip(1).Any())
+            .Select(group => group.Key).ToHashSet();
         var duplicates = visible.GroupBy(DisplayName,StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Select(m => (m.Code,m.Fingerprint)).Distinct().Skip(1).Any())
             .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +41,7 @@ internal sealed class ChatPane : DockPanel
             var header = headers[m.Id];
             var name = DisplayName(m);
             string label = string.IsNullOrWhiteSpace(name) ? m.Code :
-                compact && !duplicates.Contains(name) ? name : $"{name} ({m.Code})";
+                compact && !duplicates.Contains(name) && !reused.Contains(colors.OnWhite(Speaker(m))) ? name : $"{name} ({m.Code})";
             string detail = compact ? "" : $"{m.Time.LocalDateTime:HH:mm}  " +
                 (m.Fingerprint.Length == 0 ? "" : m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)] + "  ");
             if (header.Name.Text != label) header.Name.Text = label;
@@ -206,18 +211,25 @@ internal sealed class ChatPane : DockPanel
         foreach (var m in lines.Where(m => m.Id > latest))
         {
             bool host = m.Code == "HOST";
-            var accent = colors.OnWhite(host ? "HOST" : m.Fingerprint);
+            var accent = colors.OnWhite(Speaker(m));
             var box = new Paragraph {
-                Tag = m.Id, BorderBrush = accent, BorderThickness = new Thickness(5,0,0,0), LineHeight = 22,
-                Margin = new Thickness(0,0,0,8), Padding = new Thickness(9,7,7,7),
+                Tag = m.Id, BorderBrush = accent, BorderThickness = new Thickness(5,0,0,0), LineHeight = 25,
+                Margin = new Thickness(0,0,0,8), Padding = new Thickness(0,6,7,8),
                 Background = host ? Brushes.AliceBlue : Brushes.White, Foreground = Ink
             };
-            box.Inlines.Add(new Run("● ") { Foreground = host ? Muted : encrypted ? Brushes.DarkGreen : Brushes.SaddleBrown });
+            var band = new Span {
+                TextDecorations = new TextDecorationCollection {
+                    new TextDecoration(TextDecorationLocation.Baseline, new Pen(accent,3),
+                        5, TextDecorationUnit.Pixel, TextDecorationUnit.Pixel)
+                }
+            };
+            band.Inlines.Add(new Run("\u00A0\u00A0● ") { Foreground = host ? Muted : encrypted ? Brushes.DarkGreen : Brushes.SaddleBrown });
             var name = new Run { Foreground = host ? Ink : accent, FontWeight = FontWeights.Bold, FontSize = 15 };
             var detail = new Run { Foreground = Muted, FontSize = 12 };
             headers[m.Id] = (name,detail);
-            box.Inlines.Add(detail);
-            box.Inlines.Add(name);
+            band.Inlines.Add(detail);
+            band.Inlines.Add(name);
+            box.Inlines.Add(band);
             box.Inlines.Add(new Run(" │ ") { Foreground = accent });
             box.Inlines.Add(new Run(m.Message));
             blocks.Add(box);
