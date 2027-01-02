@@ -18,7 +18,7 @@ internal sealed partial class LiveReceiver
             if (entry?.Policy is "banned" or "revoked") throw new UnauthorizedAccessException();
             var now = DateTimeOffset.UtcNow;
             viewers.Add(new Viewer("E2EE","—",now,0,0,0,false,"V001","E2EE",hash,
-                string.IsNullOrEmpty(entry?.Name) ? "unknown" : "pending",entry?.Name ?? "",RequestedAt:now));
+                string.IsNullOrEmpty(entry?.Name) ? "unknown" : "pending",entry?.Name ?? "",RequestedAt:now) { ViaE2EE = true });
             epochs[hash] = 0;
         }
     }

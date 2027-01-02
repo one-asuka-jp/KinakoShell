@@ -65,7 +65,7 @@ internal sealed partial class LivePanels
             if (message != null) request.Content = new StringContent(message, System.Text.Encoding.UTF8);
             return await client.SendAsync(request, cancel.Token);
         }
-        var chat = new ChatPane(Colors, false, async message =>
+        var chat = new ChatPane(Colors, async message =>
         {
             using var reply = await Signed("/chat", message);
             return (int)reply.StatusCode;
@@ -106,7 +106,7 @@ internal sealed partial class LivePanels
                     }
                     if (cancel.IsCancellationRequested) return;
                     if (version != Version || pending) { text = ""; state = Ui.Get("Switching"); }
-                    chat.Refresh(lines);
+                    chat.Refresh(lines, ChatAudience);
                     var code = response.Headers.TryGetValues("X-Kinako-Viewer-Code", out var codes) ? codes.FirstOrDefault() : "";
                     status.Text = $"{code}  {state}   HTTP {(int)response.StatusCode}   {DateTime.Now:HH:mm:ss}";
                     if (content.Text != text) { content.Text = text; content.ScrollToEnd(); }

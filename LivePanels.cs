@@ -504,11 +504,14 @@ internal sealed partial class LivePanels
         return dialog;
     }
 
+    public LiveReceiver.Audience ChatAudience { get; private set; }
+
     public void Accepted(string value, LiveReceiver.Activity activity)
     {
         if (finished) return;
         var last = activity.LastRead?.ToLocalTime().ToString("HH:mm:ss") ?? Ui.Get("Never");
         timeStatus.Text = Ui.Get("MinSLeftEndsMMDd", activity.Seconds / 60, activity.Seconds % 60, DateTime.Now.AddSeconds(activity.Seconds));
+        ChatAudience = LiveReceiver.Audience.Count(activity.Viewers);
         UpdateRoster(activity);
         if (review && approved != null && activity.ReviewClosed)
         {

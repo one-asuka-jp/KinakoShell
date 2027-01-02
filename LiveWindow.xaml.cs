@@ -449,7 +449,7 @@ public partial class MainWindow
             SwitchLiveMode.Visibility = Visibility.Visible;
             panels.Show();
             if (encrypted != null) panels.ShowViewers();
-            var chat = new ChatPane(panels.Colors, encrypted != null, async message =>
+            var chat = new ChatPane(panels.Colors, async message =>
             {
                 if (cancel.IsCancellationRequested) return 423;
                 try { Masks.VerifyStore(); } catch (System.IO.IOException) { AbortMask(); return 423; }
@@ -522,9 +522,9 @@ public partial class MainWindow
                 Record(l => l.Observe(activity, activity.ReviewClosed ? null : value, maskRevision: Masks.Revision));
                 cancel.Token.ThrowIfCancellationRequested();
                 if (panels.Version != version) continue;
-                chat.Refresh(activity.Chat);
                 approvedCount = activity.Viewers?.Count(v => v.State == "approved") ?? 0;
                 panels.Accepted(snapshot, activity);
+                chat.Refresh(activity.Chat, panels.ChatAudience);
                 for (int tick = 0; tick < 10 && !requestedMinutes.HasValue && !extend && version == panels.Version; tick++)
                     await Task.Delay(100, cancel.Token);
             }

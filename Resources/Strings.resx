@@ -1342,4 +1342,7 @@ SHA-256  {5}</value>
   <data name="ChatPublisherName" xml:space="preserve"><value>Publisher name (optional)</value></data>
   <data name="ChatPublisherHelp" xml:space="preserve"><value>Shown to viewers. Leave blank for Publisher. Use up to 40 letters, digits, spaces or . _ - and avoid masked text.</value></data>
   <data name="ChatE2EEOn" xml:space="preserve"><value>E2EE on</value></data>
+  <data name="ChatMixed" xml:space="preserve"><value>Mixed E2EE</value></data>
+  <data name="ChatWaiting" xml:space="preserve"><value>Waiting for viewers</value></data>
+  <data name="ChatCounts" xml:space="preserve"><value>Approved viewers&#10;E2EE on: {0}&#10;E2EE off: {1}</value></data>
 </root>

@@ -1342,4 +1342,7 @@ SHA-256  {5}</value>
   <data name="ChatPublisherName" xml:space="preserve"><value>配信者名（任意）</value></data>
   <data name="ChatPublisherHelp" xml:space="preserve"><value>閲覧者と共有する名前です。空欄なら「配信者」。40文字以内の文字・数字・空白・. _ - を使用し、マスク対象は避けてください。</value></data>
   <data name="ChatE2EEOn" xml:space="preserve"><value>E2EE 有効</value></data>
+  <data name="ChatMixed" xml:space="preserve"><value>E2EE 混在</value></data>
+  <data name="ChatWaiting" xml:space="preserve"><value>接続待ち</value></data>
+  <data name="ChatCounts" xml:space="preserve"><value>承認済み閲覧者&#10;E2EE 有効　{0}名&#10;E2EE 無効　{1}名</value></data>
 </root>

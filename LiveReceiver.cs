@@ -31,7 +31,31 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
     private bool blocked;
     private DateTimeOffset? lastRead;
     internal record Viewer(string Login, string Address, DateTimeOffset Last, long Tail, long Events, int Active, bool Test = false,
-        string Code = "", string Label = "", string Fingerprint = "", string State = "", string Name = "", [property: System.Text.Json.Serialization.JsonIgnore] long Seen = -1, DateTimeOffset? RequestedAt = null, DateTimeOffset? ApprovedAt = null);
+        string Code = "", string Label = "", string Fingerprint = "", string State = "", string Name = "", [property: System.Text.Json.Serialization.JsonIgnore] long Seen = -1, DateTimeOffset? RequestedAt = null, DateTimeOffset? ApprovedAt = null)
+    {
+        // Set only by the publisher after authenticating an E2EE tunnel.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool ViaE2EE { get; init; }
+    }
+
+    internal enum ChatMode { Waiting, Encrypted, Plain, Mixed }
+    internal readonly record struct Audience(int Encrypted, int Plain)
+    {
+        public ChatMode Mode => (Encrypted,Plain) switch {
+            (0,0) => ChatMode.Waiting, (_,0) => ChatMode.Encrypted,
+            (0,_) => ChatMode.Plain, _ => ChatMode.Mixed
+        };
+        public static Audience Count(Viewer[]? entries)
+        {
+            int encrypted = 0, plain = 0;
+            foreach (var v in entries ?? [])
+            {
+                if (v.State != "approved" || v.Code == "HOST") continue;
+                if (v.ViaE2EE) encrypted++; else plain++;
+            }
+            return new(encrypted,plain);
+        }
+    }
     private long viewerNumber;
     internal record Activity(int Streams, long Reads, DateTimeOffset? LastRead, int Seconds, Viewer[]? Viewers, int Failures, ChatLine[]? Chat = null, bool ReviewClosed = false);
     readonly List<Viewer> viewers = new();

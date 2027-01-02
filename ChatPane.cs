@@ -76,7 +76,23 @@ internal sealed class ChatPane : DockPanel
     long latest;
     bool busy;
 
-    public ChatPane(ChatColors colors, bool encrypted, Func<string,Task<int>> post, Action<string>? insert = null, string? publisher = null)
+    readonly Run status = new() { FontSize = 13, FontWeight = FontWeights.SemiBold };
+    LiveReceiver.Audience? displayed;
+    void UpdateStatus(LiveReceiver.Audience audience)
+    {
+        if (displayed == audience) return;
+        displayed = audience;
+        (status.Text,status.Foreground) = audience.Mode switch
+        {
+            LiveReceiver.ChatMode.Encrypted => ("● " + Ui.Get("ChatE2EEOn"), Brushes.Aquamarine),
+            LiveReceiver.ChatMode.Plain => ("● " + Ui.Get("ChatNoE2EE"), Brushes.Orange),
+            LiveReceiver.ChatMode.Mixed => ("● " + Ui.Get("ChatMixed"), Brushes.Yellow),
+            _ => ("● " + Ui.Get("ChatWaiting"), Brushes.LightGray)
+        };
+        status.ToolTip = Ui.Get("ChatCounts", audience.Encrypted, audience.Plain);
+    }
+
+    public ChatPane(ChatColors colors, Func<string,Task<int>> post, Action<string>? insert = null, string? publisher = null)
     {
         this.publisher = publisher;
         this.colors = colors;
@@ -111,8 +127,8 @@ internal sealed class ChatPane : DockPanel
         Background = new SolidColorBrush(Color.FromRgb(25,35,48));
         var title = new TextBlock { Text = Ui.Get("SessionChat"), FontWeight = FontWeights.Bold,
             Foreground = Brushes.White, Margin = new Thickness(10) };
-        title.Inlines.Add(new Run("  ·  " + (encrypted ? Ui.Get("ChatE2EEOn") : Ui.Get("ChatNoE2EE"))) {
-            FontSize = 12, Foreground = Brushes.LightGray, FontWeight = FontWeights.Normal });
+        title.Inlines.Add(new Run("   "));
+        title.Inlines.Add(status);
         title.TextWrapping = TextWrapping.Wrap;
         SetDock(title, Dock.Top);
         Children.Add(title);
@@ -176,8 +192,9 @@ internal sealed class ChatPane : DockPanel
         }
     }
 
-    public void Refresh(LiveReceiver.ChatLine[]? lines)
+    public void Refresh(LiveReceiver.ChatLine[]? lines, LiveReceiver.Audience audience = default)
     {
+        UpdateStatus(audience);
         if (lines == null)
         {
             input.IsEnabled = send.IsEnabled = false;

@@ -73,6 +73,21 @@ try
     if (state.Start(id,10,new(),"bad\nname") || state.Start(id,10,new(),new string('a',41))) throw new Exception("Invalid name");
     if (!state.Start(id,10,new(),"きなこ")) throw new Exception();
     state.AttachPeer(id,hash);
+    var peer = state.Stats().Viewers!.Single();
+    var secure = peer with { State = "approved" };
+    var plain = secure with { Code = "V002", Fingerprint = new string('A',64), ViaE2EE = false };
+    var hostRow = plain with { Code = "HOST" };
+    var mixed = LiveReceiver.Audience.Count([hostRow, secure, plain, peer, plain with { State = "revoked" }]);
+    if (LiveReceiver.Audience.Count(null).Mode != LiveReceiver.ChatMode.Waiting ||
+        LiveReceiver.Audience.Count([hostRow,peer]).Mode != LiveReceiver.ChatMode.Waiting ||
+        LiveReceiver.Audience.Count([secure]).Mode != LiveReceiver.ChatMode.Encrypted ||
+        LiveReceiver.Audience.Count([plain]).Mode != LiveReceiver.ChatMode.Plain ||
+        mixed.Mode != LiveReceiver.ChatMode.Mixed || mixed.Encrypted != 1 || mixed.Plain != 1)
+        throw new Exception("Incorrect approved audience");
+    var incoming = System.Text.Json.JsonSerializer.Serialize(plain).Insert(1,"\"ViaE2EE\":true,");
+    if (System.Text.Json.JsonSerializer.Deserialize<LiveReceiver.Viewer>(incoming)!.ViaE2EE)
+        throw new Exception("Remote viewer flag trusted");
+    Console.WriteLine("PASS approved audience: waiting, encrypted, plain and mixed");
     var cache = new ScreenCache();
     async Task<LiveReceiver.Activity> Check(string? text,bool allowed, string? reply=null,string? chat=null,bool review=false,bool same=false,bool ack=true)
     {
