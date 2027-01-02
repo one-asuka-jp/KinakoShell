@@ -25,3 +25,14 @@ foreach (var (setting, system, expected) in new[] {
     }
 }
 Console.WriteLine("PASS UI language selection, fallback, access status and counts");
+
+var callbacks = new Queue<Action>();
+var chunks = new List<string>();
+var batches = new KinakoShell.OutputBatch(callbacks.Enqueue, chunks.Add);
+for (int i=0; i<10000; i++) batches.Append("0123456789");
+batches.Append("最終行");
+callbacks.Enqueue(() => chunks.Add("END"));
+while (callbacks.TryDequeue(out var callback)) callback();
+if (chunks.Count != 3 || string.Concat(chunks) != string.Concat(Enumerable.Repeat("0123456789",10000))+"最終行END")
+    throw new Exception("Output order, batching or final line");
+Console.WriteLine("PASS 10001 reads in two batches, final line before exit");

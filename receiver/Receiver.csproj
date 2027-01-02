@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>KinakoShell</RootNamespace>
     <TargetFramework>net8.0</TargetFramework>
-    <Version>0.4.1</Version>
+    <Version>0.4.4</Version>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -15,8 +15,10 @@
     <Compile Include="../ViewerAuth.cs"/>
     <Compile Remove="Program.cs" Condition="'$(LedgerTest)' == 'true'"/>
     <Compile Include="../PublisherLedger.cs;../tests/Ledger.cs.txt" Condition="'$(LedgerTest)' == 'true'"/>
+    <Compile Remove="Program.cs" Condition="'$(ConPtyTest)' == 'true'"/>
+    <Compile Include="../ConPtySession.cs;../ShellProfile.cs;../OutputBatch.cs;../tests/ConPty.cs.txt" Condition="'$(ConPtyTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(DisplayTest)' == 'true'"/>
-    <Compile Include="../AccessDisplay.cs;../tests/Display.cs.txt" Condition="'$(DisplayTest)' == 'true'"/>
+    <Compile Include="../OutputBatch.cs;../AccessDisplay.cs;../tests/Display.cs.txt" Condition="'$(DisplayTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(ShellTest)' == 'true'"/>
     <Compile Include="../ShellProfile.cs;../tests/Shells.cs.txt" Condition="'$(ShellTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(MaskTest)' == 'true'"/>

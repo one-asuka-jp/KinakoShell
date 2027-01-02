@@ -112,14 +112,16 @@ public partial class MainWindow
 {
     private CancellationTokenSource? live;
     private void OpenMasks(object sender, RoutedEventArgs args) => Masks.Open(this);
-    private readonly StringBuilder recent = new();
+    private string recent = "";
+    private long frameRevision;
     private bool collecting, clipped;
     string liveGeneration = "";
     private void ChangeLiveMode(object sender, RoutedEventArgs e) => panels?.SwitchMode(this);
     private void ClearRecent() => ClearRecent(false);
     private void ClearRecent(bool initial)
     {
-        recent.Clear();
+        recent = "";
+        frameRevision++;
         clipped = false;
         if (liveGeneration == "" && !collecting) return;
         liveGeneration = collecting ? Guid.NewGuid().ToString("N") : "";
@@ -141,6 +143,7 @@ public partial class MainWindow
         ClearRecent();
         live?.Cancel();
         panels?.Finish();
+        ShowAccess(AccessMode.Stopping);
     }
 
     private async void ToggleLive(object sender, RoutedEventArgs e)
@@ -185,7 +188,7 @@ public partial class MainWindow
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
             { Timeout = TimeSpan.FromSeconds(3) };
         LiveReceiver? local = null;
-        bool started = false;
+        bool started = false, remoteStartSent = false, maskFailed = false;
         PublisherLedger? ledger = null;
         async Task<bool> Manage(LiveReceiver.Decision decision)
         {
@@ -228,6 +231,14 @@ public partial class MainWindow
             return await response.Content.ReadFromJsonAsync<LiveReceiver.Activity>(ct)
                 ?? throw new InvalidOperationException(Ui.Get("EmptyReceiverResponse"));
         }
+        void AbortMask()
+        {
+            maskFailed = true;
+            showNormalEnd = false;
+            ShowAccess(AccessMode.Stopping);
+            cancel.Cancel();
+        }
+        Masks.FilterFailed += AbortMask;
         try
         {
             ledger = new PublisherLedger();
@@ -246,6 +257,7 @@ public partial class MainWindow
                 if (!legacy.IsSuccessStatusCode) throw new InvalidOperationException(Ui.Get("CannotRetrieveTheLegacyLedgerCheck"));
                 var keys = await legacy.Content.ReadFromJsonAsync<Dictionary<string,LiveReceiver.Registration>>(cancel.Token);
                 ledger.Import(root, keys ?? throw new InvalidOperationException(Ui.Get("EmptyLegacyLedgerResponse")));
+                remoteStartSent = true;
                 using var sync = await client.PostAsJsonAsync($"{root}/start?minutes={minutes}", ledger.Snapshot(), cancel.Token);
                 sync.EnsureSuccessStatusCode();
                 started = true;
@@ -273,7 +285,7 @@ public partial class MainWindow
                 }
             }
             panels = new LivePanels(host, dialog.ReadPort, dialog.WritePort, id, local != null, StopLive, Masks.Managing || dialog.Review.IsChecked == true, ClearRecent,
-                ShowAccess, Manage);
+                mode => { if (!cancel.IsCancellationRequested) ShowAccess(mode); }, Manage);
             panels.LoadBlacklist = () => Task.FromResult<Dictionary<string,string>?>(ledger.Banned());
             LiveButton.Content = Ui.Get("StopSharing");
             panels.TimeRequested += value =>
@@ -296,9 +308,10 @@ public partial class MainWindow
             var chat = new ChatPane(async message =>
             {
                 if (cancel.IsCancellationRequested) return 423;
-                try { Masks.VerifyStore(); } catch (System.IO.IOException) { return 423; }
+                try { Masks.VerifyStore(); } catch (System.IO.IOException) { AbortMask(); return 423; }
                 var safe = MaskText(message);
                 if (safe != message) Record(l => l.Audit("チャット送信前の自動マスク", 1));
+                cancel.Token.ThrowIfCancellationRequested();
                 if (local != null) return local.PostChat(id, safe);
                 using var body = new StringContent(safe, Encoding.UTF8);
                 using var reply = await client.PostAsync($"https://{host}:{dialog.WritePort}/v4/chat", body, cancel.Token);
@@ -308,8 +321,8 @@ public partial class MainWindow
             ChatSlot.Visibility = Visibility.Visible;
             collecting = true;
             ClearRecent(initial: !panels.Full || dialog.ExcludePrevious.IsChecked == false);
-            showNormalEnd = dialog.RememberHost();
-            Status.Text = showNormalEnd ? Ui.Get("SharingActive") : Ui.Get("SharingActiveHistoryNotSaved");
+            showNormalEnd = true;
+            Status.Text = dialog.RememberHost() ? Ui.Get("SharingActive") : Ui.Get("SharingActiveHistoryNotSaved");
             View.Focus();
             while (true)
             {
@@ -341,7 +354,8 @@ public partial class MainWindow
                 }
                 Masks.VerifyStore();
                 var version = panels.Version;
-                var snapshot = panels.Snapshot(recent.ToString(), clipped);
+                var snapshot = panels.Snapshot(recent, clipped, frameRevision);
+                cancel.Token.ThrowIfCancellationRequested();
                 var value = panels.Payload(snapshot);
                 // Both modes retain their published value until explicitly replaced or locked.
                 LiveReceiver.Activity activity;
@@ -358,7 +372,8 @@ public partial class MainWindow
                     reminder = panels.ShowReminder(minutes, () => extend = true);
                     reminder.Closed += (_,_) => reminder = null;
                 }
-                Record(l => l.Observe(activity, activity.ReviewClosed ? null : value));
+                Record(l => l.Observe(activity, activity.ReviewClosed ? null : value, maskRevision: Masks.Revision));
+                cancel.Token.ThrowIfCancellationRequested();
                 if (panels.Version != version) continue;
                 chat.Refresh(activity.Chat);
                 approvedCount = activity.Viewers?.Count(v => v.State == "approved") ?? 0;
@@ -377,6 +392,8 @@ public partial class MainWindow
         catch (Exception ex) { showNormalEnd = false; Status.Text = Ui.Get("SharingError") + ex.Message; }
         finally
         {
+            Masks.FilterFailed -= AbortMask;
+            if (maskFailed) Status.Text = Ui.Get("MaskFailed");
             reminder?.Close();
             logOutput = null;
             ChatSlot.Visibility = Visibility.Collapsed;
@@ -391,10 +408,10 @@ public partial class MainWindow
             LiveButton.Content = Ui.Get("Stopping");
             ShowAccess(AccessMode.Stopping);
             bool stopped = true;
-            if (showNormalEnd && !logFailed) Status.Text = Ui.Get("SharingEnded");
+            if (showNormalEnd && !logFailed) Status.Text = Ui.Get("Stopping");
             try
             {
-                if (started && log?.HasEvents == true)
+                if (started && !maskFailed && showNormalEnd && log?.HasEvents == true)
                 {
                     try
                     {
@@ -404,10 +421,11 @@ public partial class MainWindow
                     catch (Exception) { Record(l => l.Write("終了直前の取得失敗")); }
                 }
                 if (local != null) { local.Stop(id); await local.DisposeAsync(); }
-                else if (started) await Send(HttpMethod.Delete, null, CancellationToken.None);
+                else if (started || remoteStartSent) await Send(HttpMethod.Delete, null, CancellationToken.None);
             }
             catch when (local != null) { stopped = false; Status.Text = Ui.Get("CouldNotStopTheBuiltIn"); }
             catch { stopped = false; Status.Text = Ui.Get("StopUnconfirmedTheReceiverExpiresSeconds"); }
+            if (stopped && showNormalEnd && !logFailed) Status.Text = Ui.Get("SharingEnded");
             Record(l =>
             {
                 l.Write(started ? "共有終了" : "共有未開始");

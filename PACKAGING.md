@@ -1,4 +1,4 @@
-# 0.4.2 Beta の配布 ZIP を作る
+# 0.4.4 Beta の配布 ZIP を作る
 
 配布担当者向けです。通常の利用者は Windows 版の ZIP を展開して KinakoShell.exe を開いてください。
 
@@ -31,3 +31,14 @@ Get-Content publish/packages/SHA256SUMS.txt
 英語は `Resources/Strings.resx`、日本語は `Resources/Strings.ja.resx` を編集します。XAML では `{loc:Text StopSharing}`、C# では `Ui.Get("StopSharing")` の形で参照します。書式引数の番号と型を各言語で揃え、`python3 tests/localization.py` を実行してください。
 
 配布時は `ja/KinakoShell.resources.dll` を含めます。Windows では地球アイコンで言語を変更し、再起動して反映されることを確認します。各言語で閲覧禁止、承認、入力保護、フルライブ、停止の表示を確認し、125%・150% の表示倍率でも警告と操作ボタンが読めるか確認してください。
+
+## 継続負荷試験（Linux、.NET 8）
+
+次の例では1時間、約24,000文字の画面を連続でマスクします。フレームごとに結果を検査し、500回ごとに経過時間と常駐メモリを記録します。通常の CI は短時間の回帰試験のみ実行します。
+
+```bash
+dotnet build receiver/Receiver.csproj -c Release -p:MaskTest=true -o /tmp/kinako-mask-test
+KINAKO_SOAK_SECONDS=3600 dotnet /tmp/kinako-mask-test/Receiver.dll
+```
+
+Windows 実機では別途、共有中に大量出力と共有停止を繰り返し、操作の応答性と仮想閲覧者の表示を確認します。

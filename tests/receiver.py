@@ -70,6 +70,32 @@ def frame(stream):
 
 proc=start()
 try:
+    # Kill only the child we launched, while a frame and chat are public.
+    control('POST')
+    get(0,202)
+    manage(0,'register')
+    manage(0,'approve')
+    control(body=b'old-screen')
+    req('/v4/chat',204,'POST',b'old-chat',admin=True)
+    assert get(0)['text']=='old-screen'
+    assert get(0,200,'/chat')[-1]['message']=='old-chat'
+    stale = signature(0,'/tail')
+    proc.kill()
+    proc.wait(timeout=5)
+    proc=start()
+    req('/tail',401,headers=stale)
+    read=secrets.token_hex(32)
+    fresh=sync()
+    assert not fresh['viewers'] and not fresh['chat']
+    req('/tail',401,headers=stale)
+    get(0,202)
+    manage(0,'approve')
+    get(0,423)
+    assert get(0,200,'/chat')==[]
+    control('DELETE')
+    ledger.clear()
+    read=secrets.token_hex(32)
+    print('PASS abrupt Receiver exit: previous authorization, screen and chat cleared')
     req('/v4/manage',404,'POST')
     req('/v3/session',404,'POST',admin=True)
     req('/v4/session',404,'POST',headers={'X-Session':read,'Authorization':'Bearer '+read})

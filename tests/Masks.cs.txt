@@ -1,5 +1,14 @@
 using KinakoShell;
 
+if (args is ["--preference-child", string folder])
+{
+    var setting = new MaskPreference(Path.Combine(folder, "test.flag"));
+    Console.WriteLine("loaded");
+    if (Console.ReadLine() != "save") throw new Exception("Parent stopped");
+    try { setting.Save([2]); throw new Exception("Stale overwrite"); }
+    catch (MaskConflict) { return; }
+}
+
 static void Check(string expected, string input, params string[] patterns)
 {
     string actual = LiveMask.Filter(input, patterns);
@@ -300,6 +309,7 @@ if (LiveMask.Filter("USER=test", [], labels:fields) != "USER=test" ||
     LiveMask.Filter("USER=test", [], ["USER="], labels:fields, maskFields:true) != "USER=[MASKED:PATTERN]")
     throw new Exception("Field priority or opt-in");
 fields.Retire();
+if (fields.HasKey) throw new Exception("Retained label key");
 if (FieldFilter("USER=demo") != "USER=[MASKED:USER]") throw new Exception("Retired numbers");
 Console.WriteLine("PASS optional identifiers, typo, identity separation, secret priority and session retirement");
 
@@ -307,7 +317,9 @@ var switched = new MaskLabels();
 string SwitchMask() => LiveMask.Filter("USER=demo", [], labels:switched, maskFields:true);
 switched.SetMode(MaskLabelMode.Numbered);
 if (SwitchMask() != "USER=[MASKED:USER_1]") throw new Exception("Enable numbering");
+if (!switched.HasKey) throw new Exception("Missing label key");
 switched.SetMode(MaskLabelMode.Plain);
+if (switched.HasKey) throw new Exception("Retained disabled label key");
 if (SwitchMask() != "USER=[MASKED]") throw new Exception("Disable numbering");
 switched.SetMode(MaskLabelMode.Numbered);
 if (SwitchMask() != "USER=[MASKED:USER_2]") throw new Exception("Reused a retired number");
@@ -394,3 +406,94 @@ if (LiveMask.Filter("2001:db8::1", [], labels:typed) != "2001:db8::1" ||
     LiveMask.Filter("2001:db8::1", ["2001:db8::1"], labels:v6Labels, maskIPv6:true) != "[MASKED:SECRET]")
     throw new Exception("IPv6 independent opt-in and secret priority");
 Console.WriteLine("PASS IPv6 canonicalization, scopes, URL, malformed, mapped IPv4 and privacy");
+
+if (int.TryParse(Environment.GetEnvironmentVariable("KINAKO_SOAK_SECONDS"), out int seconds) && seconds > 0)
+{
+    using var matcher = new SessionMatcher();
+    const string token = "TEST-FRAME-123456";
+    matcher.Reset([matcher.Register(token,"SECRET")]);
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    int frames = 0;
+    var prefix = new string('x', 23960);
+    using var process = System.Diagnostics.Process.GetCurrentProcess();
+    do
+    {
+        string frame = prefix + " " + frames + " " + token + "!";
+        var frameResult = LiveMask.Filter(frame, [], matcher:matcher);
+        if (frameResult != prefix + " " + frames + " [MASKED]!") throw new Exception("Frame mismatch");
+        frames++;
+        if (frames % 500 == 0)
+        {
+            process.Refresh();
+            Console.WriteLine($"frame={frames} elapsed={timer.Elapsed.TotalSeconds:F1}s rss={process.WorkingSet64/1048576}MiB");
+        }
+    } while (timer.Elapsed.TotalSeconds < seconds);
+    process.Refresh();
+    Console.WriteLine($"PASS frames={frames} peakRSS={process.PeakWorkingSet64/1048576}MiB mean={timer.Elapsed.TotalMilliseconds/frames:F1}ms");
+}
+
+var scratch043 = Directory.CreateTempSubdirectory();
+try
+{
+    var path043 = Path.Combine(scratch043.FullName,"test.flag");
+    var current043 = new MaskPreference(path043);
+    using var child043 = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet")
+    {
+        ArgumentList = { typeof(MaskPreference).Assembly.Location, "--preference-child", scratch043.FullName },
+        RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
+    })!;
+    if (child043.StandardOutput.ReadLine() != "loaded") throw new Exception("Child failed");
+    current043.Save([1]);
+    child043.StandardInput.WriteLine("save");
+    child043.StandardInput.Close();
+    if (!child043.WaitForExit(15000) || child043.ExitCode != 0 || File.ReadAllBytes(path043)[0] != 1)
+        throw new Exception("Concurrent change lost");
+    var stale043 = new MaskPreference(path043);
+    current043.Save(null);
+    try { stale043.Verify(); throw new Exception("Deletion not detected"); } catch (MaskConflict) {}
+    try { stale043.Save([3]); throw new Exception("Deleted option restored"); } catch (MaskConflict) {}
+    current043.Save([4]);
+    current043.Verify();
+    var changed043 = new MaskPreference(path043);
+    current043.Save([5]);
+    try { changed043.Verify(); throw new Exception("Replacement not detected"); } catch (MaskConflict) {}
+    Console.WriteLine("PASS concurrent processes, stale writes, removal, replacement and recovery");
+}
+finally { scratch043.Delete(true); }
+
+Check("https[MASKED]", "https://user:12345");
+Check("http://localhost:3000/", "http://localhost:3000/");
+Check("[MASKED]\n[MASKED]", "     9\t"+new string('Z',64)+"\n    10\tabcd");
+Check("[MASKED]", "12: "+new string('Z',64));
+var hexLine = string.Concat(Enumerable.Repeat("abcdef12",8));
+Check(hexLine+"\n",hexLine+"\n");
+Check("[MASKED]\n[MASKED]",hexLine+"\n"+new string('Z',64));
+using (var lifecycle = new SessionMatcher())
+{
+    if (lifecycle.HasKey) throw new Exception("Unused matcher allocated a key");
+    lifecycle.Register("sample-value","SECRET");
+    if (!lifecycle.HasKey) throw new Exception("Missing matcher key");
+    lifecycle.Dispose();
+    if (lifecycle.HasKey) throw new Exception("Matcher retained key");
+    try { lifecycle.Scan("sample"); throw new Exception("Used retired matcher"); }
+    catch (ObjectDisposedException) { }
+}
+var frameCache = new FrameMaskCache();
+int evaluations = 0;
+string ComputeFrame(Action<int> report) { evaluations++; report(2); return "safe"; }
+for (int i=0; i<5; i++)
+    if (frameCache.Get(1,1,1,false,false,ComputeFrame) != ("safe",2)) throw new Exception("Frame mismatch");
+frameCache.Get(2,1,1,false,false,ComputeFrame);
+frameCache.Get(2,2,1,false,false,ComputeFrame);
+frameCache.Get(2,2,2,false,false,ComputeFrame);
+frameCache.Get(2,2,2,true,false,ComputeFrame);
+frameCache.Get(2,2,2,true,true,ComputeFrame);
+try
+{
+    frameCache.Get(3,2,2,true,true,_=>throw new InvalidOperationException());
+    throw new Exception("Filter failure ignored");
+}
+catch (InvalidOperationException) { }
+frameCache.Get(2,2,2,true,true,ComputeFrame);
+if (evaluations != 7) throw new Exception("Stale frame or redundant filtering");
+Console.WriteLine("PASS numeric URL, numbered PEM, matcher lifetime and frame cache");

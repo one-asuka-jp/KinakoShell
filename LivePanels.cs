@@ -425,21 +425,25 @@ internal sealed partial class LivePanels
         hold.Content = Ui.Get("MakePrivate");
     }
 
-    public string Snapshot(string raw, bool clipped)
+    readonly FrameMaskCache frames = new();
+
+    public string Snapshot(string raw, bool clipped, long frame)
     {
         if (review)
         {
             nextOriginal = null;
             nextCount = 0;
             if (editing || approved != null) return "";
-            var draft = MonitorText.Review(history, raw, clipped, Masks.Filter);
-            nextOriginal = draft.Original;
-            nextCount = draft.Count;
+            var draft = frames.Get(frame, Masks.Revision, Version, true, clipped,
+                report => Masks.Filter(history + raw, clipped, report));
+            var original = MonitorText.Draft(history, raw);
+            nextOriginal = draft.Text == original ? null : original;
+            nextCount = nextOriginal == null ? 0 : draft.Count;
             return draft.Text;
         }
         if (protection != "") return previous ?? "";
-        int spans = 0;
-        var safe = Masks.Filter(raw, clipped, n => spans = n);
+        var (safe, spans) = frames.Get(frame, Masks.Revision, Version, false, clipped,
+            report => Masks.Filter(raw, clipped, report));
         if (spans > 0 && safe != previous) MaskAudit?.Invoke("フルライブ更新時の自動マスク", spans);
         return safe;
     }

@@ -18,6 +18,7 @@ internal sealed class SessionLog : IDisposable
     long lastChat;
     bool? published;
     string? previous;
+    long previousRevision;
 
     public SessionLog(string? path, bool screen, Func<string,string> mask)
     {
@@ -32,7 +33,7 @@ internal sealed class SessionLog : IDisposable
     public void Audit(string action, int count) =>
         Write("マスク", new { action, count });
 
-    public void Observe(LiveReceiver.Activity activity, string? output, bool final = false)
+    public void Observe(LiveReceiver.Activity activity, string? output, bool final = false, long maskRevision = 0)
     {
         if (!final && published != (output != null))
         {
@@ -55,6 +56,7 @@ internal sealed class SessionLog : IDisposable
             lastChat = line.Id;
         }
         if (!includeScreen && masked == null) return;
+        if (output == previous && previousRevision == maskRevision) return;
         var safe = output == null ? null : filter(output);
         if (safe != null && safe != previous)
         {
@@ -63,6 +65,7 @@ internal sealed class SessionLog : IDisposable
             masked?.WriteLine(safe);
         }
         previous = safe;
+        previousRevision = maskRevision;
     }
 
     StreamWriter? console, masked;

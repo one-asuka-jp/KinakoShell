@@ -10,6 +10,7 @@ internal sealed class PublisherLedger : IDisposable
     static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
         Environment.SpecialFolderOption.Create), "KinakoShell");
     static readonly string FileName = Path.Combine(Root, "publisher-ledger.json");
+    internal const int HistoryLimit = 4096;
     readonly FileStream lease;
     public record Change(DateTimeOffset At, string Fingerprint, string Action);
     record Data(Dictionary<string,Registration> Keys, Dictionary<string,string> Imports, List<Change> History);
@@ -25,7 +26,7 @@ internal sealed class PublisherLedger : IDisposable
         try
         {
             try { data = JsonSerializer.Deserialize<Data>(File.ReadAllBytes(FileName)) ?? throw new InvalidDataException(); }
-            catch (FileNotFoundException) { data = new(new(),new(),new()); }
+            catch (FileNotFoundException) when (!File.Exists(FileName+".bak")) { data = new(new(),new(),new()); }
             if (data.Imports == null || data.History == null || !LiveReceiver.ValidKeys(data.Keys))
                 throw new InvalidDataException(Ui.Get("InvalidPublisherLedgerFormat"));
             Import("local", LiveReceiver.LegacyKeys());
@@ -66,6 +67,8 @@ internal sealed class PublisherLedger : IDisposable
     void Commit()
     {
         if (!LiveReceiver.ValidKeys(data.Keys)) throw new InvalidDataException(Ui.Get("CheckTheLedgerFormat"));
+        if (data.History.Count > HistoryLimit)
+            data.History.RemoveRange(0, data.History.Count - HistoryLimit);
         var tmp = FileName+"."+Guid.NewGuid().ToString("N");
         try
         {
@@ -74,7 +77,9 @@ internal sealed class PublisherLedger : IDisposable
                 JsonSerializer.Serialize(stream,data);
                 stream.Flush(true);
             }
-            File.Move(tmp,FileName,true);
+            // Never silently restore an older authorization policy.
+            if (File.Exists(FileName)) File.Replace(tmp, FileName, FileName+".bak");
+            else File.Move(tmp, FileName);
         }
         finally { File.Delete(tmp); }
     }

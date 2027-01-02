@@ -90,3 +90,8 @@ assert not {"Hidden", "Note", "Category"}.intersection(controls[0])
 for page in pages:
     assert {"NewItem", "CloseManager"} <= {node.get("Click") for node in page.iter()}
 print("PASS preset list has its own page without the registration form")
+
+version = ET.parse(root / "KinakoShell.csproj").findtext(".//Version")
+assert version and version == ET.parse(root / "receiver/Receiver.csproj").findtext(".//Version")
+assert version in ET.parse(root / "MainWindow.xaml").getroot().attrib["Title"]
+print("PASS Windows, title and Receiver version", version)

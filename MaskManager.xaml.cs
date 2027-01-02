@@ -33,7 +33,15 @@ internal static class Masks
     static readonly MaskFile storeFile = new(FileName);
     static readonly MaskFile prefixFile = new(Path.ChangeExtension(FileName, ".prefixes"));
     static SessionMatcher matcher = new();
-    public static void VerifyStore() { storeFile.Verify(); prefixFile.Verify(); }
+    public static void VerifyStore()
+    {
+        storeFile.Verify();
+        prefixFile.Verify();
+        StyleFile.Verify();
+        AddressFile.Verify();
+        FieldFile.Verify();
+        V6File.Verify();
+    }
     public static bool Same(MaskItem entry, string value) => matcher.Same(entry.Rule, value);
     static MaskItem Encode(MaskItem item)
     {
@@ -41,7 +49,13 @@ internal static class Masks
         string type = item.Manual ? "MANUAL" : item.Kind == MaskKind.Identifier ? "IDENTIFIER" : "SECRET";
         return item with { Value = "", Rule = matcher.Register(item.Value,type) };
     }
-    static void Reindex() => matcher.Reset(Items.Select(i => i.Rule).OfType<SessionMatcher.Rule>());
+    public static long Revision { get; private set; }
+    public static event Action? FilterFailed;
+    static void Reindex()
+    {
+        matcher.Reset(Items.Select(i => i.Rule).OfType<SessionMatcher.Rule>());
+        Revision++;
+    }
     static void Release()
     {
         matcher.Dispose();
@@ -59,7 +73,13 @@ internal static class Masks
             return false;
         }
         int spans = 0;
-        var safe = Filter(text, report: n => spans = n);
+        string safe;
+        try { safe = Filter(text, report: n => spans = n); }
+        catch
+        {
+            MessageBox.Show(owner, Ui.Get("MaskFailed"));
+            return false;
+        }
         if (safe == text || (review && safe.Replace("\r\n", "\n") == text.Replace("\r\n", "\n"))) return true;
         audit?.Invoke("公開前の機密候補検出", spans);
         if (MessageBox.Show(owner, Ui.Get("PublishingPausedBecausePossibleSecretsWere"),
@@ -72,63 +92,61 @@ internal static class Masks
         return false;
     }
 
-    static readonly string StyleFile = Path.ChangeExtension(FileName, ".display");
+    static readonly MaskPreference StyleFile = new(Path.ChangeExtension(FileName, ".display"));
     public static MaskLabels Labels { get; private set; } = new(ReadStyle());
 
-    static readonly string AddressFile = Path.ChangeExtension(FileName, ".ipv4");
-    public static bool MaskIPv4 { get; private set; } = File.Exists(AddressFile);
+    static readonly MaskPreference AddressFile = new(Path.ChangeExtension(FileName, ".ipv4"));
+    public static bool MaskIPv4 { get; private set; } = AddressFile.Value != null;
 
-    static readonly string FieldFile = Path.ChangeExtension(FileName, ".fields");
-    public static bool MaskFields { get; private set; } = File.Exists(FieldFile);
+    static readonly MaskPreference FieldFile = new(Path.ChangeExtension(FileName, ".fields"));
+    public static bool MaskFields { get; private set; } = FieldFile.Value != null;
 
-    static readonly string V6File = Path.ChangeExtension(FileName, ".ipv6");
-    public static bool MaskIPv6 { get; private set; } = File.Exists(V6File);
+    static readonly MaskPreference V6File = new(Path.ChangeExtension(FileName, ".ipv6"));
+    public static bool MaskIPv6 { get; private set; } = V6File.Value != null;
     internal enum Detection { Fields, IPv4, IPv6 }
     public static void SetDetection(Detection option, bool enabled)
     {
-        string file = option switch { Detection.Fields => FieldFile, Detection.IPv6 => V6File, _ => AddressFile };
-        if (enabled)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, "enabled");
-        }
-        else File.Delete(file);
+        var file = option switch { Detection.Fields => FieldFile, Detection.IPv6 => V6File, _ => AddressFile };
+        file.Save(enabled ? "enabled"u8.ToArray() : null);
         if (option == Detection.Fields) MaskFields = enabled;
         else if (option == Detection.IPv6) MaskIPv6 = enabled;
         else MaskIPv4 = enabled;
+        Revision++;
     }
 
     static MaskLabelMode ReadStyle()
     {
-        try
+        if (StyleFile.Value == null) return MaskLabelMode.Typed;
+        return System.Text.Encoding.UTF8.GetString(StyleFile.Value).Trim() switch
         {
-            return File.ReadAllText(StyleFile).Trim() switch
-            {
-                "Typed" => MaskLabelMode.Typed,
-                "Numbered" => MaskLabelMode.Typed, // Older builds persisted this opt-in.
-                _ => MaskLabelMode.Plain
-            };
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        { return MaskLabelMode.Typed; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return MaskLabelMode.Plain; }
+            "Typed" or "Numbered" => MaskLabelMode.Typed,
+            _ => MaskLabelMode.Plain
+        };
     }
 
     public static void SetStyle(MaskLabelMode mode)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(StyleFile)!);
-        File.WriteAllText(StyleFile, (mode == MaskLabelMode.Numbered ? MaskLabelMode.Typed : mode).ToString());
+        var saved = mode == MaskLabelMode.Numbered ? MaskLabelMode.Typed : mode;
+        StyleFile.Save(System.Text.Encoding.UTF8.GetBytes(saved.ToString()));
         Labels.SetMode(mode);
+        Revision++;
     }
 
     static readonly MaskLabels OutsideSession = new();
 
     public static string Filter(string text, bool clipped = false, Action<int>? report = null)
     {
-        return LiveMask.Filter(text, [],
-            Items.Where(x => x.Kind == MaskKind.Prefix).Select(x => x.Value), clipped, report,
-            !Sharing && Labels.Mode == MaskLabelMode.Numbered ? OutsideSession : Labels, maskIPv4: MaskIPv4, maskFields: MaskFields, matcher: matcher, maskIPv6: MaskIPv6);
+        try
+        {
+            return LiveMask.Filter(text, [],
+                Items.Where(x => x.Kind == MaskKind.Prefix).Select(x => x.Value), clipped, report,
+                !Sharing && Labels.Mode == MaskLabelMode.Numbered ? OutsideSession : Labels, maskIPv4: MaskIPv4, maskFields: MaskFields, matcher: matcher, maskIPv6: MaskIPv6);
+        }
+        catch
+        {
+            FilterFailed?.Invoke();
+            throw;
+        }
     }
 
     static bool sharing;
@@ -139,6 +157,7 @@ internal static class Masks
         {
             if (sharing == value) return;
             sharing = value;
+            Revision++;
             Labels.Retire();
             Labels = new(Labels.Mode);
             if (value) manager?.UpdateLocks();
@@ -311,7 +330,7 @@ public partial class MaskManager : Window
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 LabelStyle.SelectedIndex = (int)Masks.Labels.Mode;
-                MessageBox.Show(this, Ui.Get("SaveFailedPreviousSettingsRetained"));
+                MessageBox.Show(this, ex is MaskConflict ? ex.Message : Ui.Get("SaveFailedPreviousSettingsRetained"));
             }
         };
         void BindOption(System.Windows.Controls.CheckBox option, Masks.Detection detection)
@@ -331,7 +350,7 @@ public partial class MaskManager : Window
                 try { Masks.SetDetection(detection, enabled); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    MessageBox.Show(this, Ui.Get("SaveFailedPreviousSettingsRetained"));
+                    MessageBox.Show(this, ex is MaskConflict ? ex.Message : Ui.Get("SaveFailedPreviousSettingsRetained"));
                 }
                 option.IsChecked = CurrentValue();
             };

@@ -810,7 +810,7 @@
     <value>更新</value>
   </data>
   <data name="WhileSharingYouCanAddMasks" xml:space="preserve">
-    <value>登録後は再表示できません。変更は削除後に再登録。旧版の保存分は読み取り専用です。</value>
+    <value>共有中は追加とメモ変更ができます。未保存の登録値とメモは共有終了時に破棄します。</value>
   </data>
   <data name="ManualMasksAreKeptUntilExit" xml:space="preserve">
     <value>登録後は再表示できません。変更は削除後に再登録。旧版の保存分は読み取り専用です。</value>
@@ -1307,9 +1307,10 @@ SHA-256  {5}</value>
   <data name="ConfirmDisableDetection" xml:space="preserve"><value>この自動マスクをオフにすると、今後の公開時に元の値が見える場合があります。オフにしますか？</value></data>
   <data name="MaskIPv4" xml:space="preserve"><value>IPv4 をマスク</value></data>
   <data name="MaskIPv4Hint" xml:space="preserve"><value>項目名のないループバックと 0.0.0.0 は除外します。バージョン番号も隠れる場合があります。</value></data>
-  <data name="ConfirmIdentifierNumbers" xml:space="preserve"><value>同じ識別情報に同じ番号を付けるため、閲覧者は接続先の一致や利用関係を推測できます。認証情報を固定識別情報として登録しないでください。&#10;&#10;番号付けを有効にしますか？ アプリを再起動すると無効になります。</value></data>
+  <data name="ConfirmIdentifierNumbers" xml:space="preserve"><value>同じ番号から閲覧者が接続関係を推測できます。認証情報を識別情報に登録しないでください。&#10;&#10;番号の対応表は共有終了時に破棄されます。番号表示の設定はアプリを再起動するまで有効です。番号表示を有効にしますか？</value></data>
 <data name="HmacSession" xml:space="preserve"><value>HMAC 照合のみ・共有終了時に破棄</value></data>
 <data name="HmacNote" xml:space="preserve"><value>メモ（平文です。秘密値は入力しないでください）</value></data>
 <data name="MaskIPv6" xml:space="preserve"><value>IPv6 をマスク</value></data>
 <data name="MaskIPv6Hint" xml:space="preserve"><value>省略表記を統一し、スコープ ID を区別します。単独の ::1 と :: は除外します。</value></data>
+  <data name="MaskFailed" xml:space="preserve"><value>マスク処理に失敗しました。送信を中止しました。</value></data>
 </root>

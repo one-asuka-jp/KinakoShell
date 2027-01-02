@@ -25,3 +25,28 @@ using (var ledger = new PublisherLedger())
     if (!File.ReadAllText(Path.Combine(dir,"publisher-ledger.json")).Contains("approve")) throw new Exception();
 }
 Console.WriteLine("PASS migration, lock, revocation, history and unban across reopen");
+
+var path = Path.Combine(dir,"publisher-ledger.json");
+var backup = path+".bak";
+if (File.ReadAllText(backup).Contains("approve")) throw new Exception("Backup not previous generation");
+var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+var entries = root["History"]!.AsArray();
+while (entries.Count <= PublisherLedger.HistoryLimit) entries.Add(entries[0]!.DeepClone());
+File.WriteAllText(path,root.ToJsonString());
+var before = File.ReadAllText(path);
+using (var ledger = new PublisherLedger()) ledger.Record(new(a,"ban"));
+if (before != File.ReadAllText(backup)) throw new Exception("Incorrect backup");
+using (var doc = JsonDocument.Parse(File.ReadAllBytes(path)))
+{
+    var history = doc.RootElement.GetProperty("History");
+    if (history.GetArrayLength()!=PublisherLedger.HistoryLimit ||
+        history[PublisherLedger.HistoryLimit-1].GetProperty("Action").GetString()!="ban")
+        throw new Exception("Incorrect history limit");
+}
+File.Delete(path);
+try { using var missing = new PublisherLedger(); throw new Exception("Silent ledger reset"); }
+catch (FileNotFoundException) {}
+File.WriteAllText(path,"{");
+try { using var corrupt = new PublisherLedger(); throw new Exception("Silent rollback"); }
+catch (JsonException) {}
+Console.WriteLine("PASS previous ledger, bounded history and no automatic rollback");

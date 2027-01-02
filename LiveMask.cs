@@ -23,14 +23,18 @@ internal sealed class MaskLabels(MaskLabelMode mode = MaskLabelMode.Typed)
                 // Drop associations but never reuse a displayed number in this session.
                 numbers.Clear();
                 issued.Clear();
-                CryptographicOperations.ZeroMemory(salt);
+                ClearKey();
             }
-            if (next == MaskLabelMode.Numbered && Mode != next && !retired)
-                RandomNumberGenerator.Fill(salt);
             Mode = next;
         }
     }
-    readonly byte[] salt = RandomNumberGenerator.GetBytes(32);
+    byte[]? salt;
+    internal bool HasKey => salt != null;
+    void ClearKey()
+    {
+        if (salt != null) CryptographicOperations.ZeroMemory(salt);
+        salt = null;
+    }
     readonly Dictionary<(string, string), int> numbers = new();
     readonly Dictionary<string, int> counts = new();
     readonly HashSet<string> issued = new();
@@ -41,7 +45,7 @@ internal sealed class MaskLabels(MaskLabelMode mode = MaskLabelMode.Typed)
         lock (numbers)
         {
             retired = true;
-            CryptographicOperations.ZeroMemory(salt);
+            ClearKey();
             numbers.Clear();
             counts.Clear();
             issued.Clear();
@@ -70,7 +74,7 @@ internal sealed class MaskLabels(MaskLabelMode mode = MaskLabelMode.Typed)
             }
             else bytes = Encoding.UTF8.GetBytes(value);
             string digest;
-            try { digest = Convert.ToHexString(HMACSHA256.HashData(salt, bytes)); }
+            try { digest = Convert.ToHexString(HMACSHA256.HashData(salt ??= RandomNumberGenerator.GetBytes(32), bytes)); }
             finally { CryptographicOperations.ZeroMemory(bytes); }
             if (!numbers.TryGetValue((kind, digest), out int id))
             {
@@ -152,6 +156,9 @@ internal static class LiveMask
                 if (host.IsEmpty) continue;
                 if (host[0] != ':') return match.Index;
             }
+            // A numeric suffix is ambiguous until the authority is terminated.
+            // A later frame could still append @host to the digits.
+            if (match.Index + match.Length == line.Length) return match.Index;
             var port = host[(host.IndexOf(':') + 1)..];
             if (!ushort.TryParse(port, System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out _)) return match.Index;
@@ -222,6 +229,31 @@ internal static class LiveMask
     // Only offsets are retained for this pass. Merged spans cannot be numbered.
     readonly record struct IdentitySpan(int End, int Start, int Length);
 
+    // cat -n and nl separate their line numbers with spaces or a tab.
+    // Tabs have been removed from the visible projection, so consult the source offsets.
+    static ReadOnlySpan<char> KeyBody(string line, string input, List<int> positions, int begin)
+    {
+        var text = line.AsSpan().Trim();
+        int offset = line.Length - line.AsSpan().TrimStart().Length;
+        for (int n = 0; n < text.Length && char.IsAsciiDigit(text[n]); n++)
+        {
+            if (n + 1 == text.Length) break;
+            int at = begin + offset + n;
+            if (input.AsSpan(positions[at]+1, positions[at+1]-positions[at]-1).Contains('\t'))
+                return text[(n+1)..].TrimStart();
+            if (text[n+1] is ' ' or ':' or '|')
+                return text[(n+2)..].TrimStart();
+        }
+        return text;
+    }
+
+    static bool EncodedBody(ReadOnlySpan<char> body)
+    {
+        foreach (char c in body)
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('+' or '/' or '=')) return false;
+        return !body.IsEmpty;
+    }
+
     static void ProtectLines(string input, string plain, List<int> positions, int[] delta,
         IEnumerable<string> prefixes, bool clipped, string?[] kinds, Dictionary<int, IdentitySpan>? spansByOffset, bool maskIPv4, bool maskFields, bool maskIPv6)
     {
@@ -259,8 +291,14 @@ internal static class LiveMask
                 bool keyMarker = line.Contains("PRIVATE KEY-----", StringComparison.Ordinal);
                 if (keyMarker && line.Contains("-----BEGIN ", StringComparison.Ordinal)) privateKey = true;
                 // A screen can start inside a PEM block, even without the clipped flag.
-                bool encoded = line.Trim().All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=');
-                if (encoded && (possibleBody || line.Trim().Length is 64 or 70 or 76))
+                var body = KeyBody(line, input, positions, begin);
+                // Only exempt a completed, isolated SHA-256-like line. Never exempt
+                // inside a key, at a clipped edge or after a possible body line.
+                bool checksum = !privateKey && !possibleBody && right < input.Length && body.Length == line.Length && input.AsSpan(right).Trim().IsEmpty &&
+                    body.Length == 64 && body.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0 &&
+                    body.IndexOfAnyInRange('0','9') >= 0 && body.IndexOfAny("abcdefABCDEF") >= 0;
+                bool encoded = EncodedBody(body);
+                if (!checksum && encoded && (possibleBody || body.Length is 64 or 70 or 76))
                 {
                     possibleBody = true;
                     Cover(left, "PRIVATE_KEY");

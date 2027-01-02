@@ -24,10 +24,16 @@ internal sealed class MaskFile(string path)
             throw new MaskConflict();
     }
 
-    public void Save(byte[] encrypted)
+    public void Save(byte[]? encrypted)
     {
         using var exclusive = File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         Verify();
+        if (encrypted == null)
+        {
+            File.Delete(path);
+            snapshot = null;
+            return;
+        }
         string tmp = path + "." + Guid.NewGuid().ToString("N");
         try
         {
@@ -48,5 +54,37 @@ internal static class MaskSession
         key = salt = null;
         entries?.Clear();
         entries = null;
+    }
+}
+
+// These settings are loaded once, before the first share. A stale instance must
+// neither overwrite another instance's choice nor start with stale mask rules.
+internal sealed class MaskPreference
+{
+    readonly MaskFile file;
+    readonly string directory;
+    readonly bool failed;
+    public byte[]? Value { get; private set; }
+
+    public MaskPreference(string path)
+    {
+        directory = Path.GetDirectoryName(path)!;
+        file = new(path);
+        try { Value = file.Load(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed = true; }
+    }
+
+    public void Verify()
+    {
+        if (failed) throw new MaskConflict();
+        file.Verify();
+    }
+
+    public void Save(byte[]? value)
+    {
+        if (failed) throw new MaskConflict();
+        Directory.CreateDirectory(directory);
+        file.Save(value);
+        Value = value;
     }
 }

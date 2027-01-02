@@ -810,7 +810,7 @@ Live sharing and logging will also stop.</value>
     <value>Update</value>
   </data>
   <data name="WhileSharingYouCanAddMasks" xml:space="preserve">
-    <value>Values cannot be revealed. Delete and register again to change. Legacy entries are read-only.</value>
+    <value>You can add masks and edit notes while sharing. Unsaved masks and notes are discarded when sharing ends.</value>
   </data>
   <data name="ManualMasksAreKeptUntilExit" xml:space="preserve">
     <value>Values cannot be revealed. Delete and register again to change. Legacy entries are read-only.</value>
@@ -1307,9 +1307,10 @@ SHA-256  {5}</value>
   <data name="ConfirmDisableDetection" xml:space="preserve"><value>Turning off this mask may expose original values in future updates. Turn it off?</value></data>
   <data name="MaskIPv4" xml:space="preserve"><value>Mask IPv4</value></data>
   <data name="MaskIPv4Hint" xml:space="preserve"><value>Standalone loopback addresses and 0.0.0.0 are excluded. Version numbers may also be hidden.</value></data>
-  <data name="ConfirmIdentifierNumbers" xml:space="preserve"><value>Repeated identifiers will share a number. Viewers may infer which connections use the same host or account. Never register credentials as identifiers.&#10;&#10;Enable numbering until you restart the app?</value></data>
+  <data name="ConfirmIdentifierNumbers" xml:space="preserve"><value>Viewers can infer connections from matching numbers. Never register credentials as identifiers.&#10;&#10;The mapping is discarded when sharing ends. Numbering stays enabled until the app restarts. Enable numbering?</value></data>
 <data name="HmacSession" xml:space="preserve"><value>HMAC only • discarded when sharing ends</value></data>
 <data name="HmacNote" xml:space="preserve"><value>Note (plain text, never enter secrets)</value></data>
 <data name="MaskIPv6" xml:space="preserve"><value>Mask IPv6</value></data>
 <data name="MaskIPv6Hint" xml:space="preserve"><value>Normalize equivalent addresses and distinguish scope IDs. Exclude standalone ::1 and ::.</value></data>
+  <data name="MaskFailed" xml:space="preserve"><value>Masking failed. Sending was cancelled.</value></data>
 </root>

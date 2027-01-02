@@ -1,10 +1,14 @@
-"""Package the framework-dependent 0.4.2 Windows and 0.4.1 Receiver builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.4.4 Windows and 0.4.4 Receiver builds. See PACKAGING.md."""
 import hashlib
+import xml.etree.ElementTree as ET
 import sys
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parents[1]
+version = ET.parse(root / "KinakoShell.csproj").findtext(".//Version")
+if not version or ET.parse(root / "receiver/Receiver.csproj").findtext(".//Version") != version:
+    sys.exit("Windows and Receiver versions must match")
 if len(sys.argv) != 4:
     sys.exit("Usage: python tools/package.py WIN_DIR RECEIVER_DIR NEW_OUTPUT_DIR")
 win, recv, out = map(Path, sys.argv[1:])
@@ -56,7 +60,7 @@ windows.update(viewer)
 out.mkdir(parents=True, exist_ok=False)
 windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)
 windows["Viewer/KinakoViewer.zip"] = package("KinakoViewer.zip", viewer)
-package("KinakoShell-0.4.2-beta-win-x64.zip", windows)
+package(f"KinakoShell-{version}-beta-win-x64.zip", windows)
 with (out / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as manifest:
     for path in sorted(out.glob("*.zip")):
         print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=manifest)

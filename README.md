@@ -1,4 +1,4 @@
-# KinakoShell 0.4.2 Beta
+# KinakoShell 0.4.4 Beta
 
 **表示言語 / Language**　右上の地球アイコンから「自動」「日本語」「English」を選び、アプリを再起動してください。自動では Windows の表示言語が日本語なら日本語、それ以外は英語になります。ZIP の `ja` フォルダーも一緒に展開してください。
 
@@ -6,7 +6,7 @@ Choose **System**, **日本語** or **English** from the globe menu in the upper
 
 [改版記録と更新時の注意点](CHANGELOG.md)
 
-**0.4.2 への更新**　Receiver 0.4.1 はそのまま使えます。新しい登録マスクは共有終了時に破棄します。旧版の保存分は読み取り専用です。[マスク管理の変更点](MASKS.md)をご確認ください。
+**0.4.4 への更新**　同梱の Receiver は 0.4.4 です。通信仕様は変わらず、既存の 0.4.1 も使えます。新しい登録マスクは共有終了時に破棄します。旧版の保存分は読み取り専用です。[マスク管理の変更点](MASKS.md)をご確認ください。
 
 **0.4.1 未満からの更新**　Windows と Ubuntu Receiver をセットで更新してください。旧台帳を取り込むため、Ubuntu では従来と同じユーザーで起動します。最初は閲覧禁止のまま接続し、[台帳の移行手順](AUTH.md)を確認してください。
 
@@ -20,7 +20,7 @@ Choose **System**, **日本語** or **English** from the globe menu in the upper
 ## 初めて起動する
 
 1. [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) の Desktop Runtime と ASP.NET Core Runtime の両方を x64 版で用意し、WebView2 Runtime を確認します。
-2. Windows 用の `KinakoShell-0.4.2-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
+2. Windows 用の `KinakoShell-0.4.4-beta-win-x64.zip` をフォルダーごと展開し、`KinakoShell.exe` を開きます。GitHub の「Source code (zip)」には実行ファイルがありません。
 3. 共有をオフにしたままシェルで `echo KinakoShell` を試します。ローカル利用に Ubuntu や Tailscale は不要です。
 
 ## 共有方法を選ぶ

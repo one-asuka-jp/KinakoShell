@@ -8,7 +8,14 @@ internal sealed class SessionMatcher : IDisposable
 {
     internal readonly record struct Tag(ulong A, ulong B, ulong C, ulong D);
     internal sealed record Rule(Tag Full, string Kind, HashSet<Tag> Windows, HashSet<Tag> Tails, HashSet<int> Sizes);
-    readonly HMACSHA256 mac = new();
+    HMACSHA256? mac;
+    internal bool HasKey => mac != null;
+    static HMACSHA256 CreateMac()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        try { return new HMACSHA256(key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
     readonly Dictionary<Tag,string> windows = new();
     readonly HashSet<Tag> tails = new();
     readonly HashSet<Tag> identifiers = new();
@@ -19,6 +26,7 @@ internal sealed class SessionMatcher : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         Span<byte> digest = stackalloc byte[32];
+        mac ??= CreateMac();
         if (!mac.TryComputeHash(MemoryMarshal.AsBytes(text), digest, out _)) throw new CryptographicException();
         return MemoryMarshal.Read<Tag>(digest);
     }
@@ -99,7 +107,8 @@ internal sealed class SessionMatcher : IDisposable
     public void Dispose()
     {
         Reset([]);
-        mac.Dispose();
+        mac?.Dispose();
+        mac = null;
         disposed = true;
     }
 }

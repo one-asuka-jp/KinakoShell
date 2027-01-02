@@ -132,8 +132,19 @@ public sealed class ConPtySession : IDisposable
                     ExtendedStartupInfoPresent | CreateUnicodeEnvironment, IntPtr.Zero, cwd,
                     ref startup, out var information)) ThrowLastError();
             CloseHandle(information.hThread);
-            try { return Process.GetProcessById(information.dwProcessId); } finally {
-            CloseHandle(information.hProcess); }
+            try
+            {
+                var child = Process.GetProcessById(information.dwProcessId);
+                try
+                {
+                    // GetProcessById opens its handle lazily. Keep one for ExitCode
+                    // before releasing CreateProcess's handle, even for a fast exit.
+                    _ = child.SafeHandle;
+                    return child;
+                }
+                catch { child.Dispose(); throw; }
+            }
+            finally { CloseHandle(information.hProcess); }
         }
         finally
         {

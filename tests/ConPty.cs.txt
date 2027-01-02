@@ -1,0 +1,61 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using KinakoShell;
+
+try
+{
+    int repetitions = args.Contains("--large") || args.Contains("--emit") ? 1 : 3;
+    for (int i = 0; i < repetitions; i++) await Run(args);
+}
+catch (Exception error)
+{
+    Console.WriteLine($"::error::{error.GetType().Name}: {error.Message.Replace("\r", " ").Replace("\n", " ")}");
+    Environment.ExitCode = 1;
+}
+
+static async Task Run(string[] args)
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+    int count = args.Contains("--large") ? 100000 : 1000;
+    const string greeting = "Kinako-日本語-Δ";
+    const string final = "KINAKO-FINAL";
+    if (args.Contains("--emit"))
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        Console.WriteLine(greeting);
+        for (int i = 1; i <= count; i++)
+            Console.WriteLine($"K44#{i:D6}#0123456789ABCDEF#OK");
+        Console.WriteLine(final);
+        return;
+    }
+
+    // Run the same assembly as a child of the production ConPTY implementation.
+    // CI invokes the parent with dotnet; also support a local apphost.
+    var exe = Environment.ProcessPath!;
+    var prefix = Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+        ? $"\"{typeof(ConPtySession).Assembly.Location}\" " : "";
+    var profile = new ShellProfile("ci", "CI", exe, prefix + "--emit" + (count > 1000 ? " --large" : ""));
+    var ended = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var captured = new StringBuilder();
+    using var session = new ConPtySession();
+    var batch = new OutputBatch(action => action(), text => captured.Append(text));
+    session.OutputReceived += batch.Append;
+    session.Finished += status => ended.TrySetResult(status);
+    session.StartLocal(profile, 120, 30);
+    var exit = await ended.Task.WaitAsync(TimeSpan.FromMinutes(4));
+    if (exit != Ui.Get("ProcessExitedCode", 0)) throw new Exception($"Unexpected exit: {exit}");
+
+    // ConPTY may add cursor movement, colors, title changes and carriage returns.
+    var text = Regex.Replace(captured.ToString(), @"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))|[\r\n]", "");
+    var expected = new StringBuilder(greeting);
+    for (int i = 1; i <= count; i++)
+        expected.Append($"K44#{i:D6}#0123456789ABCDEF#OK");
+    expected.Append(final);
+    if (text != expected.ToString())
+    {
+        int i = 0;
+        while (i < Math.Min(text.Length, expected.Length) && text[i] == expected[i]) i++;
+        throw new Exception($"ConPTY mismatch at {i}, received {text.Length} of {expected.Length} characters, FINAL={text.EndsWith(final)}, next UTF16={string.Join(",",text.Skip(i).Take(16).Select(c => (int)c))}");
+    }
+    Console.WriteLine($"PASS ConPTY: Unicode, {count} ordered rows, FINAL before clean exit");
+}

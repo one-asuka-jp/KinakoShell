@@ -83,3 +83,24 @@ internal static class MonitorText
         return i;
     }
 }
+
+// Cache only the filtered result. A failed recomputation invalidates the old entry.
+internal sealed class FrameMaskCache
+{
+    (long Frame, long Rules, int Version, bool Review, bool Clipped)? key;
+    (string Text, int Count) result;
+
+    public (string Text, int Count) Get(long frame, long rules, int version, bool review,
+        bool clipped, Func<Action<int>, string> compute)
+    {
+        var next = (frame, rules, version, review, clipped);
+        if (key == next) return result;
+        key = null;
+        result = ("", 0);
+        int count = 0;
+        var text = compute(n => count = n);
+        result = (text, count);
+        key = next;
+        return result;
+    }
+}

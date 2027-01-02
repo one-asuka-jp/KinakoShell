@@ -50,7 +50,8 @@ public partial class MainWindow : Window
                 if (msg.GetProperty("type").GetString() == "liveState") panels.SetProtection(Data());
                 else
                 {
-                    recent.Clear().Append(Data());
+                    var frame = Data();
+                    if (frame != recent) { recent = frame; frameRevision++; }
                     clipped = msg.GetProperty("clipped").GetBoolean();
                 }
                 break;
@@ -122,7 +123,14 @@ public partial class MainWindow : Window
         var s=new ConPtySession();
         session=s;
         try{
-            s.OutputReceived+=data=>Dispatcher.InvokeAsync(()=>{if(session==s){Capture(data);Post("out",data);}});
+            var output = new OutputBatch(action => Dispatcher.InvokeAsync(action), data =>
+            {
+                if (session != s) return;
+                Capture(data);
+                Post("out", data);
+            });
+            s.OutputReceived += output.Append;
+            // The reader schedules all output before Finished. Keep the same dispatcher priority.
             s.Finished+=message=>Dispatcher.InvokeAsync(()=>{if(session==s)End(message);});
             s.StartLocal(profile, cols, rows);
             activeShell = profile.DisplayName;
