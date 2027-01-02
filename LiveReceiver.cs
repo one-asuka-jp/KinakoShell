@@ -95,7 +95,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
             var hash = sender?.Fingerprint ?? "";
             if (lastPost.TryGetValue(hash, out var last) && (now - last).TotalSeconds < 1) return 429;
             lastPost[hash] = now;
-            chat.Enqueue(new(++chatId, now, sender?.Code ?? "HOST", sender?.Name ?? "配信者", hash, message.Trim()));
+            chat.Enqueue(new(++chatId, now, sender?.Code ?? "HOST", sender?.Name ?? publisherName, hash, message.Trim()));
             if (chat.Count > 50) chat.Dequeue();
             return 204;
         }
@@ -196,7 +196,7 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
                     {
                         var keys = await req.ReadFromJsonAsync<Dictionary<string,Registration>>();
                         result = keys == null || !ValidKeys(keys) ? Results.BadRequest() :
-                            Start(id, duration, keys) ? Results.Json(Stats()) : Results.Conflict();
+                            Start(id, duration, keys, DecodePublisher(req.Headers["X-Kinako-Publisher"].ToString())) ? Results.Json(Stats()) : Results.Conflict();
                     }
                 }
                 else if (req.Method == "GET" && req.Path == "/v5/blacklist")
@@ -279,13 +279,26 @@ internal sealed partial class LiveReceiver : IAsyncDisposable
         }
     }
 
-    public bool Start(string id, int minutes, Dictionary<string,Registration> keys)
+    string publisherName = "配信者";
+    internal static bool ValidPublisherName(string name) => name.Length <= 40 &&
+        name.All(c => char.IsLetterOrDigit(c) || " ._-".Contains(c));
+
+    static string DecodePublisher(string value)
+    {
+        if (value.Length == 0) return "配信者";
+        if (value.Length > 160) return "";
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(value)).Trim(); }
+        catch (FormatException) { return ""; }
+    }
+
+    public bool Start(string id, int minutes, Dictionary<string,Registration> keys, string name = "配信者")
     {
         lock (gate)
         {
             Expire();
             if (sessionId != null || !ValidMinutes(minutes)) return false;
-            if (!ValidKeys(keys)) return false;
+            if (!ValidKeys(keys) || string.IsNullOrWhiteSpace(name) || !ValidPublisherName(name)) return false;
+            publisherName = name;
             registry = new(keys);
             sessionId = id;
             generation++;

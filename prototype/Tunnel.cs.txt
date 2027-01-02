@@ -36,7 +36,7 @@ internal sealed class SocketPipe(ClientWebSocket socket) : Stream
 }
 
 internal record Publication(bool Approved, string? Screen, string[] Chat, bool Review = false,
-    long Revision = 0, bool Unchanged = false, int Epoch = 0);
+    long Revision = 0, bool Unchanged = false, int Epoch = 0, string? PublisherName = null);
 
 // A missing body normally means private. Only a matching, acknowledged frame may reuse text.
 internal sealed class ScreenCache

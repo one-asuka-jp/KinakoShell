@@ -45,7 +45,7 @@ internal sealed partial class LiveReceiver
             epoch = epochs[hash];
             bool visible = allowed && !blocked;
             bool same = visible && acknowledged == (version,epoch,review);
-            frame = new(allowed,visible && !same ? text : null,lines,review,version,same,epoch);
+            frame = new(allowed,visible && !same ? text : null,lines,review,version,same,epoch,lines.Length > 0 ? publisherName : null);
             acknowledged = null;
         }
         var reply = await link.Publish(frame,ct);

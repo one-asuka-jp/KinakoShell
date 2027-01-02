@@ -70,13 +70,15 @@ try
     Console.WriteLine("PASS Receiver WSS adapter over loopback WS + mutually authenticated TLS");
     await using var state = new LiveReceiver();
     string id = Guid.NewGuid().ToString("N");
-    if (!state.Start(id,10,new())) throw new Exception();
+    if (state.Start(id,10,new(),"bad\nname") || state.Start(id,10,new(),new string('a',41))) throw new Exception("Invalid name");
+    if (!state.Start(id,10,new(),"きなこ")) throw new Exception();
     state.AttachPeer(id,hash);
     var cache = new ScreenCache();
     async Task<LiveReceiver.Activity> Check(string? text,bool allowed, string? reply=null,string? chat=null,bool review=false,bool same=false,bool ack=true)
     {
         var tick = state.Exchange(from,id,hash,text,review,ct);
         var wire = await to.Receive(ct);
+        if (wire.PublisherName != (chat == null ? null : "きなこ")) throw new Exception("Publisher name");
         if (wire.Unchanged != same || (same && wire.Screen != null)) throw new Exception("Repeated screen payload");
         var frame = cache.Apply(wire);
         if (frame.Review != review || frame.Approved != allowed || frame.Screen != (allowed ? text : null) ||
@@ -101,7 +103,7 @@ try
     string screen = LiveMask.Filter("API_TOKEN=DEMO_VALUE",[]);
     if (screen != "API_TOKEN=[MASKED]") throw new Exception();
     var status = await Check(screen,true,"返信","hello");
-    if (status.Chat?.Length != 2 || status.Chat.Last().Message != "返信") throw new Exception("Chat mismatch");
+    if (status.Chat?.Length != 2 || status.Chat[0].Name != "きなこ" || status.Chat.Last().Message != "返信") throw new Exception("Chat mismatch");
     await Check(screen,true,same:true,ack:false);
     if ((await Check(screen,true)).Reads != 1) throw new Exception("Duplicate");
     await Check(new string('日',24000),true);

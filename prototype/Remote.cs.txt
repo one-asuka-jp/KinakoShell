@@ -143,7 +143,9 @@ internal static class Remote
                 previous = item.Screen;
                 lastReview = item.Review;
             }
-            foreach (var hostLine in item.Chat) Console.WriteLine("HOST > " + Clean(hostLine));
+            var sender = item.PublisherName is { Length: > 0 and <= 40 } alias &&
+                alias.All(c => char.IsLetterOrDigit(c) || " ._-".Contains(c)) ? $"HOST ({alias})" : "HOST";
+            foreach (var hostLine in item.Chat) Console.WriteLine(sender + " > " + Clean(hostLine));
             string? message = null;
             if (item.Approved && Environment.TickCount64 >= nextPost)
             {

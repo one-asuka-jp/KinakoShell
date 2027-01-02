@@ -21,8 +21,9 @@ internal sealed class ChatPane : DockPanel
     static readonly Brush Ink = Brushes.MidnightBlue;
     static readonly Brush Muted = Brushes.DarkSlateGray;
 
-    static string DisplayName(LiveReceiver.ChatLine line) =>
-        line.Code == "HOST" ? Ui.Get("Publisher") : line.Name;
+    readonly string? publisher;
+    string DisplayName(LiveReceiver.ChatLine line) =>
+        line.Code == "HOST" ? publisher ?? line.Name : line.Name;
 
     void UpdateHeaders()
     {
@@ -71,8 +72,9 @@ internal sealed class ChatPane : DockPanel
     long latest;
     bool busy;
 
-    public ChatPane(ChatColors colors, bool encrypted, Func<string,Task<int>> post, Action<string>? insert = null)
+    public ChatPane(ChatColors colors, bool encrypted, Func<string,Task<int>> post, Action<string>? insert = null, string? publisher = null)
     {
+        this.publisher = publisher;
         this.colors = colors;
         this.encrypted = encrypted;
         const double initialWidth = 294;
@@ -206,12 +208,12 @@ internal sealed class ChatPane : DockPanel
             bool host = m.Code == "HOST";
             var accent = colors.OnWhite(host ? "HOST" : m.Fingerprint);
             var box = new Paragraph {
-                Tag = m.Id, BorderBrush = accent, BorderThickness = new Thickness(3,1,1,1),
-                Margin = new Thickness(0,0,0,9), Padding = new Thickness(8,6,8,8),
-                Background = Brushes.White, Foreground = Ink
+                Tag = m.Id, BorderBrush = accent, BorderThickness = new Thickness(5,0,0,0), LineHeight = 22,
+                Margin = new Thickness(0,0,0,8), Padding = new Thickness(9,7,7,7),
+                Background = host ? Brushes.AliceBlue : Brushes.White, Foreground = Ink
             };
             box.Inlines.Add(new Run("● ") { Foreground = host ? Muted : encrypted ? Brushes.DarkGreen : Brushes.SaddleBrown });
-            var name = new Run { Foreground = accent, FontWeight = FontWeights.Bold };
+            var name = new Run { Foreground = host ? Ink : accent, FontWeight = FontWeights.Bold, FontSize = 15 };
             var detail = new Run { Foreground = Muted, FontSize = 12 };
             headers[m.Id] = (name,detail);
             box.Inlines.Add(detail);

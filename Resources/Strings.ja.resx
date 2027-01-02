@@ -1339,4 +1339,6 @@ SHA-256  {5}</value>
   <data name="ChatNamesOnly" xml:space="preserve"><value>名前のみ</value></data>
   <data name="ChatNamesHelp" xml:space="preserve"><value>ID・時刻・指紋を隠します。同名の発言者には ID を表示します。</value></data>
   <data name="LogSessionEnabled" xml:space="preserve"><value>ログ保存オン（セッション記録あり）</value></data>
+  <data name="ChatPublisherName" xml:space="preserve"><value>配信者名（任意）</value></data>
+  <data name="ChatPublisherHelp" xml:space="preserve"><value>閲覧者と共有する名前です。空欄なら「配信者」。40文字以内の文字・数字・空白・. _ - を使用し、マスク対象は避けてください。</value></data>
 </root>

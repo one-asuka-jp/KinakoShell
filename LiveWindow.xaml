@@ -12,6 +12,11 @@
   </StackPanel>
  <ScrollViewer VerticalScrollBarVisibility="Auto">
  <StackPanel Margin="20,14,20,0">
+  <DockPanel Margin="0,0,0,10">
+   <TextBlock Text="{loc:Text ChatPublisherName}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <TextBox Name="ChatAlias" MaxLength="40" Padding="6" ToolTip="{loc:Text ChatPublisherHelp}"
+            AutomationProperties.Name="{loc:Text ChatPublisherName}"/>
+  </DockPanel>
   <RadioButton Name="LocalMode" IsChecked="True" Content="{loc:Text BuiltInWindows}" Margin="0,4"/>
   <RadioButton Name="RemoteMode" Content="{loc:Text UbuntuService}" Margin="0,4"/>
   <TextBlock Text="{loc:Text ReceiverTailscaleDNSNameEG}" Margin="0,12,0,4"/>

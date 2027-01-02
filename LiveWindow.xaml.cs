@@ -144,9 +144,29 @@ public partial class LiveWindow : Window
     }
 
     public bool IncludeRaw => LogSession.IsChecked == true && LogRaw.IsChecked == true;
+    internal string ChatName { get; private set; } = "";
     public int Minutes { get; private set; }
     private void Accept(object sender, RoutedEventArgs e)
     {
+        ChatName = ChatAlias.Text.Trim();
+        bool valid;
+        try
+        {
+            valid = LiveReceiver.ValidPublisherName(ChatName) &&
+                (ChatName.Length == 0 || Masks.Filter(ChatName) == ChatName);
+        }
+        catch
+        {
+            MessageBox.Show(this, Ui.Get("MaskFailed"));
+            return;
+        }
+        if (!valid)
+        {
+            MessageBox.Show(this, Ui.Get("ChatPublisherHelp"));
+            ChatAlias.Focus();
+            return;
+        }
+        if (ChatName.Length == 0) ChatName = Ui.Get("Publisher");
         var dns = HostBox.Text.Trim().ToLowerInvariant();
         if (!System.Text.RegularExpressions.Regex.IsMatch(dns, @"^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$") ||
             (RemoteMode.IsChecked == true && (Secret.Password.Length != 64 || !Secret.Password.All(Uri.IsHexDigit))))
@@ -358,13 +378,13 @@ public partial class MainWindow
                 }
                 // In-memory authorization and chat only. Never start a plaintext HTTP listener.
                 local = new LiveReceiver();
-                started = local.Start(id,minutes,registry);
+                started = local.Start(id,minutes,registry,dialog.ChatName);
                 local.AttachPeer(id,pin);
             }
             else if (dialog.LocalMode.IsChecked == true)
             {
                 local = await LiveReceiver.OpenLocalAsync(cancel.Token);
-                started = local.Start(id, minutes, ledger.Snapshot());
+                started = local.Start(id, minutes, ledger.Snapshot(), dialog.ChatName);
             }
             else
             {
@@ -377,7 +397,11 @@ public partial class MainWindow
                 var keys = await legacy.Content.ReadFromJsonAsync<Dictionary<string,LiveReceiver.Registration>>(cancel.Token);
                 ledger.Import(root, keys ?? throw new InvalidOperationException(Ui.Get("EmptyLegacyLedgerResponse")));
                 remoteStartSent = true;
-                using var sync = await client.PostAsJsonAsync($"{root}/start?minutes={minutes}", ledger.Snapshot(), cancel.Token);
+                using var start = new HttpRequestMessage(HttpMethod.Post,$"{root}/start?minutes={minutes}") {
+                    Content = JsonContent.Create(ledger.Snapshot())
+                };
+                start.Headers.Add("X-Kinako-Publisher",Convert.ToBase64String(Encoding.UTF8.GetBytes(dialog.ChatName)));
+                using var sync = await client.SendAsync(start,cancel.Token);
                 sync.EnsureSuccessStatusCode();
                 started = true;
             }
@@ -437,7 +461,7 @@ public partial class MainWindow
                 using var body = new StringContent(safe, Encoding.UTF8);
                 using var reply = await client.PostAsync($"https://{host}:{dialog.WritePort}/v4/chat", body, cancel.Token);
                 return (int)reply.StatusCode;
-            }, text => InsertIntoShell(this, text, false));
+            }, text => InsertIntoShell(this, text, false), dialog.ChatName);
             ChatSlot.Content = chat;
             ChatSlot.Visibility = Visibility.Visible;
             collecting = true;
