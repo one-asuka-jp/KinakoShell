@@ -1,0 +1,45 @@
+name: Package 0.4.4 Beta
+on:
+  push:
+    branches: [package-044]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: d0dceeb405c6929e130e8322be4c615637f2811c
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet publish KinakoShell.csproj -c Release -r win-x64 --self-contained false -p:EnableWindowsTargeting=true -o "$RUNNER_TEMP/win"
+      - run: dotnet publish receiver/Receiver.csproj -c Release --no-self-contained -p:UseAppHost=false -o "$RUNNER_TEMP/recv"
+      - run: |
+          python3 tools/package.py "$RUNNER_TEMP/win" "$RUNNER_TEMP/recv" packages
+          git archive --format=zip --prefix=KinakoShell-0.4.4-beta/ HEAD > packages/KinakoShell-0.4.4-beta-source.zip
+          cd packages
+          sha256sum *.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: packages
+          path: packages/
+          retention-days: 1
+  attach:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: packages
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/507263827 --jq '.draft')" = true
+          gh release upload v0.4.4-beta *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
