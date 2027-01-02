@@ -1316,5 +1316,5 @@ SHA-256  {5}</value>
   <data name="SecurePreview" xml:space="preserve"><value>E2EE 試作版（1対1・専用 Viewer 必須）</value></data>
   <data name="PeerPin" xml:space="preserve"><value>別の信頼できる経路で確認した閲覧者の SHA-256 指紋（64桁）を入力してください。</value></data>
   <data name="PairInvite" xml:space="preserve"><value>E2EE 招待を閲覧者に直接渡してください（2分以内・閉じると中止）</value></data>
-  <data name="PublishAsIs" xml:space="preserve"><value>そのまま公開</value></data>
+  <data name="PublishAsIs" xml:space="preserve"><value>いまの表示で公開</value></data>
 </root>
