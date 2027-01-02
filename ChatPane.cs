@@ -1,18 +1,24 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace KinakoShell;
 
 internal sealed class ChatPane : DockPanel
 {
-    readonly TextBox history = new()
+    readonly ChatColors colors;
+    readonly bool encrypted;
+    int colorVersion;
+    readonly RichTextBox history = new()
     {
-        IsReadOnly = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap,
+        IsReadOnly = true, IsUndoEnabled = false, IsDocumentEnabled = false,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Background = Brushes.Transparent, Foreground = Brushes.WhiteSmoke,
-        BorderThickness = new Thickness(0), Padding = new Thickness(10)
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Background = Brushes.Transparent, Foreground = Brushes.White,
+        BorderThickness = new Thickness(0), Padding = new Thickness(0),
+        Document = new FlowDocument { PagePadding = new Thickness(8), FontSize = 14, FontFamily = new FontFamily("Yu Gothic UI") }
     };
     readonly TextBox input = new()
     {
@@ -26,8 +32,10 @@ internal sealed class ChatPane : DockPanel
     long latest;
     bool busy;
 
-    public ChatPane(Func<string,Task<int>> post, Action<string>? insert = null)
+    public ChatPane(ChatColors colors, bool encrypted, Func<string,Task<int>> post, Action<string>? insert = null)
     {
+        this.colors = colors;
+        this.encrypted = encrypted;
         const double initialWidth = 294;
         Width = initialWidth;
         MinWidth = 270;
@@ -59,6 +67,10 @@ internal sealed class ChatPane : DockPanel
         Background = new SolidColorBrush(Color.FromRgb(25,35,48));
         var title = new TextBlock { Text = Ui.Get("SessionChat"), FontWeight = FontWeights.Bold,
             Foreground = Brushes.White, Margin = new Thickness(10) };
+        var badge = new TextBlock { Text = encrypted ? "● E2EE" : "● " + Ui.Get("ChatNoE2EE"),
+            Foreground = encrypted ? Brushes.Aquamarine : Brushes.Orange, Margin = new Thickness(10,10,10,0) };
+        SetDock(badge,Dock.Top);
+        Children.Add(badge);
         SetDock(title, Dock.Top);
         Children.Add(title);
         foreach (UIElement item in new UIElement[] { send, input, hint })
@@ -71,8 +83,8 @@ internal sealed class ChatPane : DockPanel
             var paste = new Button { Content = Ui.Get("InsertSelectionIntoShell"), IsEnabled = false,
                 ToolTip = Ui.Get("SelectUpToOneLineEnter") };
             history.IsInactiveSelectionHighlightEnabled = true;
-            history.SelectionChanged += (_,_) => paste.IsEnabled = history.SelectionLength > 0;
-            paste.Click += (_,_) => insert(history.SelectedText);
+            history.SelectionChanged += (_,_) => paste.IsEnabled = !history.Selection.IsEmpty;
+            paste.Click += (_,_) => insert(history.Selection.Text);
             SetDock(paste, Dock.Bottom);
             Children.Add(paste);
         }
@@ -112,17 +124,49 @@ internal sealed class ChatPane : DockPanel
         if (lines == null)
         {
             input.IsEnabled = send.IsEnabled = false;
-            history.Clear();
+            history.Document.Blocks.Clear();
             latest = 0;
             hint.Text = Ui.Get("WaitingForConnectionOrApproval");
             return;
         }
         if (!input.IsEnabled) hint.Text = Ui.Get("EnterSendsToAllEvenIn");
         input.IsEnabled = send.IsEnabled = true;
-        if (lines.Length == 0 || latest == lines[^1].Id) return;
+        if (lines.Length == 0)
+        {
+            history.Document.Blocks.Clear();
+            latest = 0;
+            return;
+        }
+        if (latest == lines[^1].Id && colorVersion == colors.Version) return;
+        bool follow = latest == 0 || history.VerticalOffset + history.ViewportHeight >= history.ExtentHeight - 4;
+        if (colorVersion != colors.Version)
+        {
+            history.Document.Blocks.Clear();
+            latest = 0;
+            colorVersion = colors.Version;
+        }
+        var blocks = history.Document.Blocks;
+        foreach (var old in blocks.OfType<Paragraph>().Where(b => b.Tag is long id && id < lines[0].Id).ToArray())
+            blocks.Remove(old);
+        foreach (var m in lines.Where(m => m.Id > latest))
+        {
+            bool host = m.Code == "HOST";
+            var accent = colors.Get(host ? "HOST" : m.Fingerprint);
+            var box = new Paragraph {
+                Tag = m.Id, BorderBrush = accent, BorderThickness = new Thickness(3,1,1,1),
+                Margin = new Thickness(0,0,0,9), Padding = new Thickness(8,6,8,8),
+                Background = new SolidColorBrush(Color.FromRgb(16,28,42)), Foreground = Brushes.White
+            };
+            box.Inlines.Add(new Run("● ") { Foreground = host ? Brushes.White : encrypted ? Brushes.Aquamarine : Brushes.Orange });
+            box.Inlines.Add(new Run(m.Code + "  " + (host ? Ui.Get("Publisher") : m.Name)) {
+                Foreground = accent, FontWeight = FontWeights.Bold });
+            box.Inlines.Add(new Run($"  {m.Time.LocalDateTime:HH:mm}  {m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)]}") {
+                Foreground = Brushes.LightGray, FontSize = 12 });
+            box.Inlines.Add(new LineBreak());
+            box.Inlines.Add(new Run(m.Message));
+            blocks.Add(box);
+        }
         latest = lines[^1].Id;
-        history.Text = string.Join("\n\n", lines.Select(m =>
-            $"{m.Time.LocalDateTime:HH:mm}  {m.Code}  {(m.Code == "HOST" ? Ui.Get("Publisher") : m.Name)}  {m.Fingerprint[..Math.Min(10,m.Fingerprint.Length)]}\n{m.Message}"));
-        history.ScrollToEnd();
+        if (follow) history.ScrollToEnd();
     }
 }

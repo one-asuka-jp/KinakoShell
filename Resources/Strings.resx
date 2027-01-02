@@ -1332,4 +1332,8 @@ SHA-256  {5}</value>
   <data name="LogOptionsTitle" xml:space="preserve"><value>Log settings</value></data>
   <data name="LogEnabled" xml:space="preserve"><value>Logging enabled</value></data>
   <data name="LogRawEnabled" xml:space="preserve"><value>Raw output will also be saved</value></data>
+  <data name="ChatNoE2EE" xml:space="preserve"><value>E2EE off</value></data>
+  <data name="ChatFrameColor" xml:space="preserve"><value>Viewer chat color</value></data>
+  <data name="HostFrameColor" xml:space="preserve"><value>Publisher chat color</value></data>
+  <data name="ChatColorSaveFailed" xml:space="preserve"><value>Could not save the color. It applies only to this session.</value></data>
 </root>

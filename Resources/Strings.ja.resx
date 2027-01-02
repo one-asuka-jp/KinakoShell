@@ -1332,4 +1332,8 @@ SHA-256  {5}</value>
   <data name="LogOptionsTitle" xml:space="preserve"><value>ログ設定</value></data>
   <data name="LogEnabled" xml:space="preserve"><value>ログ保存オン</value></data>
   <data name="LogRawEnabled" xml:space="preserve"><value>未加工の出力も保存</value></data>
+  <data name="ChatNoE2EE" xml:space="preserve"><value>E2EE 無効</value></data>
+  <data name="ChatFrameColor" xml:space="preserve"><value>閲覧者の発言枠色</value></data>
+  <data name="HostFrameColor" xml:space="preserve"><value>配信者の発言枠色</value></data>
+  <data name="ChatColorSaveFailed" xml:space="preserve"><value>色を保存できませんでした。今回の共有のみ反映します。</value></data>
 </root>

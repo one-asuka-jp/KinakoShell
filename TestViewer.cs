@@ -65,7 +65,7 @@ internal sealed partial class LivePanels
             if (message != null) request.Content = new StringContent(message, System.Text.Encoding.UTF8);
             return await client.SendAsync(request, cancel.Token);
         }
-        var chat = new ChatPane(async message =>
+        var chat = new ChatPane(Colors, false, async message =>
         {
             using var reply = await Signed("/chat", message);
             return (int)reply.StatusCode;

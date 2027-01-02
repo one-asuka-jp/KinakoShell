@@ -10,6 +10,11 @@
     <ui:ControlsDictionary/>
     <ResourceDictionary Source="ControlColors.xaml"/>
    </ResourceDictionary.MergedDictionaries>
+   <DataTemplate x:Key="ChatViewerId">
+    <Border BorderBrush="{Binding Accent}" BorderThickness="3,0,0,0" Padding="4,0,0,0">
+     <TextBlock Text="{Binding Code}"/>
+    </Border>
+   </DataTemplate>
    <SolidColorBrush x:Key="ShellCanvas" Color="#10161E"/>
    <SolidColorBrush x:Key="ShellSurface" Color="#192330"/>
    <SolidColorBrush x:Key="ShellEdge" Color="#354659"/>

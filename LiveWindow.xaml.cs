@@ -420,7 +420,7 @@ public partial class MainWindow
             SwitchLiveMode.Visibility = Visibility.Visible;
             panels.Show();
             if (encrypted != null) panels.ShowViewers();
-            var chat = new ChatPane(async message =>
+            var chat = new ChatPane(panels.Colors, encrypted != null, async message =>
             {
                 if (cancel.IsCancellationRequested) return 423;
                 try { Masks.VerifyStore(); } catch (System.IO.IOException) { AbortMask(); return 423; }

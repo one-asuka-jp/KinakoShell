@@ -67,9 +67,42 @@
               Text="{loc:Text LiveModeStreamsNewOutputWith}"/>
   </StackPanel>
   <Expander Name="LogOptions" IsExpanded="False" Foreground="{StaticResource ShellText}">
+   <Expander.Template>
+    <ControlTemplate TargetType="Expander">
+     <StackPanel>
+      <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                    Content="{TemplateBinding Header}" AutomationProperties.Name="{loc:Text LogOptionsTitle}">
+       <ToggleButton.Template>
+        <ControlTemplate TargetType="ToggleButton">
+         <Border x:Name="Bar" Background="#233B54" BorderBrush="#81B0D9" BorderThickness="1" CornerRadius="5" Padding="12,9">
+          <DockPanel>
+           <Path x:Name="Chevron" Stroke="#FFFFFF" StrokeThickness="2" VerticalAlignment="Center"
+                 Margin="2,0,14,0" Data="M 0,0 L 5,5 L 10,0"/>
+           <ContentPresenter VerticalAlignment="Center"/>
+          </DockPanel>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True">
+           <Setter TargetName="Chevron" Property="Data" Value="M 0,5 L 5,0 L 10,5"/>
+           <Setter TargetName="Bar" Property="Background" Value="#274866"/>
+          </Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bar" Property="Background" Value="#335477"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bar" Property="Background" Value="#163149"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bar" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </ToggleButton.Template>
+      </ToggleButton>
+      <ContentPresenter x:Name="Body" Visibility="Collapsed" ContentSource="Content"/>
+     </StackPanel>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Expander.Template>
    <Expander.Header>
     <WrapPanel>
-     <TextBlock Text="{loc:Text LogOptionsTitle}" FontWeight="SemiBold" Margin="0,0,14,0"/>
+     <TextBlock Text="{loc:Text LogOptionsTitle}" Foreground="#FFFFFF" FontWeight="SemiBold" Margin="0,0,14,0"/>
      <TextBlock Name="LogSummary" Text="{loc:Text LoggingOff}" Foreground="{StaticResource ShellWarning}"/>
     </WrapPanel>
    </Expander.Header>

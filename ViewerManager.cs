@@ -7,6 +7,7 @@ namespace KinakoShell;
 
 internal sealed partial class LivePanels
 {
+    public ChatColors Colors { get; } = new();
     readonly ListView roster = new() { SelectionMode = SelectionMode.Single };
     readonly TextBlock summary = Label(Ui.Get("WaitingForViewerRequests"));
     readonly TextBlock detail = Label(Ui.Get("SelectARowToVerifyThe"));
@@ -21,7 +22,7 @@ internal sealed partial class LivePanels
     LiveReceiver.Viewer? selected;
     bool refreshing, managing;
     record Row(string Code, string State, string Name, string Label, string Address, string Requested, string Approved, string Last,
-        long Reads, int Active, string ShortKey, LiveReceiver.Viewer Entry);
+        long Reads, int Active, string ShortKey, LiveReceiver.Viewer Entry, Brush Accent);
 
     static string StateName(string state) => state switch
     {
@@ -43,6 +44,8 @@ internal sealed partial class LivePanels
             ("ID","Code",62),(Ui.Get("Status"),"State",108),(Ui.Get("RegisteredName"),"Name",130),(Ui.Get("LastRead"),"Last",92),(Ui.Get("ClaimedName"),"Label",118),
             (Ui.Get("SourceIP"),"Address",132),(Ui.Get("Requested"),"Requested",92),(Ui.Get("ApprovedAt"),"Approved",92),(Ui.Get("Reads"),"Reads",55),("SSE","Active",48),(Ui.Get("Fingerprint"),"ShortKey",130) })
             grid.Columns.Add(new GridViewColumn { Header = title, Width = width, DisplayMemberBinding = new System.Windows.Data.Binding(prop) });
+        grid.Columns[0].DisplayMemberBinding = null;
+        grid.Columns[0].CellTemplate = (DataTemplate)Application.Current.FindResource("ChatViewerId");
         roster.View = grid;
         roster.SelectionChanged += (_,_) =>
         {
@@ -163,6 +166,11 @@ internal sealed partial class LivePanels
                 finally { managing = false; }
             };
         }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Colors.Menu(Ui.Get("ChatFrameColor"), () =>
+            selected is { } v && v.Fingerprint == menu.Tag as string
+                ? (v.Fingerprint, !v.Test && !testFingerprints.Contains(v.Fingerprint) && v.State is ("approved" or "pending")) : null));
+        menu.Items.Add(Colors.Menu(Ui.Get("HostFrameColor"), () => ("HOST",true)));
         bottom.Children.Add(buttons);
         bottom.Children.Add(result);
         DockPanel.SetDock(bottom, Dock.Bottom);
@@ -328,7 +336,7 @@ internal sealed partial class LivePanels
             v.RequestedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—",
             v.ApprovedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—",
             v.Tail + v.Events == 0 ? "—" : v.Last.ToLocalTime().ToString("HH:mm:ss"),
-            v.Tail + v.Events, v.Active, v.Fingerprint[..12], v)).ToArray();
+            v.Tail + v.Events, v.Active, v.Fingerprint[..12], v, Colors.Get(v.Fingerprint))).ToArray();
         refreshing = true;
         var current = rows.FirstOrDefault(r => r.Entry.Fingerprint == selected?.Fingerprint);
         roster.ItemsSource = rows;

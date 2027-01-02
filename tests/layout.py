@@ -114,3 +114,22 @@ assert live.find(".//{*}Expander[@Name='LogOptions']").get("IsExpanded") == "Fal
 assert live.find(".//{*}ScrollViewer//{*}Button[@Click='Accept']") is None
 assert live.find(".//{*}DockPanel/{*}StackPanel/{*}Button[@Click='Accept']") is not None
 print("PASS separate key dialog, collapsed log settings and fixed sharing actions")
+
+import re
+def ratio_hex(a,b):
+    for key_name,value in (('ink',a),('fill',b)):
+        palette[key_name] = ET.Element("Color")
+        palette[key_name].text = value
+    return contrast('ink','fill')
+
+logs = live.find(".//{*}Expander[@Name='LogOptions']")
+header = logs.find(".//{*}Border[@{http://schemas.microsoft.com/winfx/2006/xaml}Name='Bar']")
+fills = [header.get("Background")] + [x.get("Value") for x in logs.findall(".//{*}Setter[@Property='Background']")]
+inks = [logs.find(".//{*}Path").get("Stroke"), logs.find(".//{*}TextBlock").get("Foreground"), resources['ShellWarning'].get('Color')]
+assert len(fills) == 4
+log_ratio = min(ratio_hex(ink,fill) for ink in inks for fill in fills)
+colors = re.findall(r'#[0-9A-F]{6}', (root/'ChatColors.cs').read_text())
+assert len(set(colors)) == 8
+chat_ratio = min(ratio_hex(color,'#101C2A') for color in colors)
+assert min(log_ratio,chat_ratio) >= 4.5
+print(f"PASS log header {log_ratio:.2f}:1 and chat palette {chat_ratio:.2f}:1 minimum")
