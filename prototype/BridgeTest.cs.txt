@@ -1,0 +1,54 @@
+using System.Text.Json;
+namespace KinakoShell;
+
+internal sealed class BridgeTest : HttpMessageHandler
+{
+    readonly List<string> calls = [];
+    TaskCompletionSource? hold;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+        calls.Add(doc.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+        if (hold != null) await hold.Task.WaitAsync(ct);
+        return new(System.Net.HttpStatusCode.OK) { Content = new StringContent(
+            JsonSerializer.Serialize(new { choices = new[] { new { message = new {content = "answer\n" + new string('日',510)} } } })) };
+    }
+
+    public static async Task Run()
+    {
+        var fake = new BridgeTest();
+        using var bridge = new AiBridge(new HttpClient(fake),"mock",1,1,1,true);
+        const string screen = "secret\nvisible";
+        void Tick(string? s,params string[] chat) => bridge.Observe(new(true,s,chat));
+        async Task Ask(string command,string? expected)
+        {
+            int before = fake.calls.Count;
+            Tick(screen,command);
+            for (int i = 0; i < 100 && bridge.Next() == null; i++) { await Task.Delay(5); Tick(screen); }
+            if (fake.calls.Count != before+1 || JsonDocument.Parse(fake.calls.Last()).RootElement.GetProperty("screen").GetString() != expected ||
+                bridge.Next() is not { Length: > 0 and <= 500 } || bridge.Next() != null) throw new Exception("AI attachment or chunking");
+        }
+        Tick(screen,"hello");
+        Tick("@ask fake");
+        Tick(null,"@screen why");
+        if (fake.calls.Count != 0 || bridge.Next() == null) throw new Exception("Unrequested API call");
+        await Ask("@ask test",null);
+        await Ask("@last 1 test","visible");
+        await Ask("@screen test",screen);
+        Tick("secret\nnew","@diff test");
+        if (fake.calls.Count != 4 || fake.calls.Last().Contains("secret") || !fake.calls.Last().Contains("new")) throw new Exception("Diff");
+        bridge.Observe(new(false,null,[]));
+        fake.hold = new();
+        Tick(screen,"@screen wait");
+        bridge.Observe(new(false,null,[]));
+        fake.hold.SetResult();
+        Tick(screen);
+        if (bridge.Next() != null || fake.calls.Count != 5) throw new Exception("Cancelled reply");
+        using var limited = new AiBridge(new HttpClient(fake),"mock",1,1,0.000001m,false);
+        limited.Observe(new(true,screen,["@screen test"]));
+        if (limited.Next() == null) throw new Exception();
+        limited.Observe(new(true,screen,["@ask test"]));
+        if (limited.Next() == null || fake.calls.Count != 5) throw new Exception("Budget");
+        Console.WriteLine("PASS explicit requests, attachments, cancellation, split replies and budget (mock HTTP)");
+    }
+}

@@ -72,13 +72,16 @@ try
     string id = Guid.NewGuid().ToString("N");
     if (!state.Start(id,10,new())) throw new Exception();
     state.AttachPeer(id,hash);
-    async Task<LiveReceiver.Activity> Check(string? text,bool allowed, string? reply=null,string? chat=null,bool review=false)
+    var cache = new ScreenCache();
+    async Task<LiveReceiver.Activity> Check(string? text,bool allowed, string? reply=null,string? chat=null,bool review=false,bool same=false,bool ack=true)
     {
         var tick = state.Exchange(from,id,hash,text,review,ct);
-        var frame = await to.Receive(ct);
+        var wire = await to.Receive(ct);
+        if (wire.Unchanged != same || (same && wire.Screen != null)) throw new Exception("Repeated screen payload");
+        var frame = cache.Apply(wire);
         if (frame.Review != review || frame.Approved != allowed || frame.Screen != (allowed ? text : null) ||
             !frame.Chat.SequenceEqual(chat == null ? [] : new[]{chat})) throw new Exception("Payload mismatch");
-        await to.Reply(new(reply),ct);
+        await to.Reply(new(reply,ack ? frame.Revision : -1),ct);
         return await tick;
     }
     await Check("private",false,"discard");
@@ -99,6 +102,7 @@ try
     if (screen != "API_TOKEN=[MASKED]") throw new Exception();
     var status = await Check(screen,true,"返信","hello");
     if (status.Chat?.Length != 2 || status.Chat.Last().Message != "返信") throw new Exception("Chat mismatch");
+    await Check(screen,true,same:true,ack:false);
     if ((await Check(screen,true)).Reads != 1) throw new Exception("Duplicate");
     await Check(new string('日',24000),true);
     await Check(null,true,review:true);
@@ -106,7 +110,7 @@ try
     for (int i = 0; i < 8; i++)
     {
         await Task.Delay(4000,ct);
-        var stillOpen = await Check("snapshot",true,review:true);
+        var stillOpen = await Check("snapshot",true,review:true,same:true);
         if (stillOpen.ReviewClosed || stillOpen.Reads != published.Reads) throw new Exception("Snapshot expired while connected");
     }
     Console.WriteLine("PASS reviewed snapshot stays visible beyond 30 seconds");

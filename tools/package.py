@@ -1,4 +1,4 @@
-"""Package the framework-dependent 0.5 Preview 5 Windows and 0.5 Preview 5 Receiver builds. See PACKAGING.md."""
+"""Package the framework-dependent 0.5 Preview 6 Windows and 0.5 Preview 6 Receiver builds. See PACKAGING.md."""
 import hashlib
 import xml.etree.ElementTree as ET
 import sys
@@ -60,7 +60,7 @@ windows.update(viewer)
 out.mkdir(parents=True, exist_ok=False)
 secureViewer = files(secure, "E2EE.dll E2EE.runtimeconfig.json E2EE.deps.json ja/E2EE.resources.dll")
 secureViewer.update(files(root,"LICENSE E2EE.md"))
-for launcher in ("viewer.cmd", "viewer-temporary.cmd"):
+for launcher in ("viewer.cmd", "viewer-temporary.cmd", "viewer-ai.cmd"):
     secureViewer[launcher] = (root / "prototype" / launcher).read_text().replace("\n","\r\n").encode("ascii")
 windows["Viewer/KinakoE2Viewer.zip"] = package("KinakoE2Viewer.zip",secureViewer)
 windows["Ubuntu/KinakoReceiver.zip"] = package("KinakoReceiver.zip", receiver)

@@ -8,6 +8,11 @@ using KinakoShell;
 if (args.FirstOrDefault() == "--viewer")
 {
     try { await Remote.Viewer(args); }
+    catch (ArgumentException e) when (e.Message.StartsWith("KINAKO_") || e.Message == "OPENAI_API_KEY")
+    {
+        Console.Error.WriteLine("Missing or invalid AI setting / 設定を確認してください: " + e.Message);
+        Environment.ExitCode = 1;
+    }
     catch (AuthenticationException) { Console.WriteLine("Identity verification failed. Check fingerprints. / 鍵不一致または認証失敗。指紋を再確認してください。"); Environment.ExitCode = 1; }
     catch (HttpRequestException) { Console.WriteLine("No matching session. Check receiver version, keys and publisher status. / 該当する共有なし。Receiverの版、鍵変更、配信状態を確認してください。"); Environment.ExitCode = 1; }
     catch (EndOfStreamException) { Console.WriteLine("Disconnected / 切断"); }
@@ -15,6 +20,7 @@ if (args.FirstOrDefault() == "--viewer")
     return;
 }
 if (args is ["--relay"]) { await Relay.Run(); return; }
+await BridgeTest.Run();
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
 var ct = timeout.Token;
 using var relay = Process.Start(new ProcessStartInfo("dotnet") {
@@ -42,6 +48,11 @@ string ownerId = Fingerprint(owner), guestId = Fingerprint(guest);
 static void Reject(Action validate)
 {
     try { validate(); }
+    catch (ArgumentException e) when (e.Message.StartsWith("KINAKO_") || e.Message == "OPENAI_API_KEY")
+    {
+        Console.Error.WriteLine("Missing or invalid AI setting / 設定を確認してください: " + e.Message);
+        Environment.ExitCode = 1;
+    }
     catch (AuthenticationException) { return; }
     throw new Exception("Unexpected approval");
 }

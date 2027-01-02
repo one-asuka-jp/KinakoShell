@@ -12,8 +12,11 @@ internal static class Remote
     public static async Task Viewer(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        bool ai = args.LastOrDefault() == "--ai";
+        if (ai) args = args[..^1];
+        using var bridge = ai ? AiBridge.Open() : null;
         bool temporary = args is ["--viewer","--temporary"];
-        if (args.Length > 2) throw new ArgumentException();
+        if (args.Length > 2 || (args.Length == 2 && !temporary && args[1].StartsWith("--"))) throw new ArgumentException();
         var store = IdentityStore.Default();
         using var identity = temporary || args.Length == 2
             ? ECDsa.Create(ECCurve.NamedCurves.nistP256) : store.Open(false);
@@ -97,12 +100,23 @@ internal static class Remote
                     !line.Any(char.IsControl)) await input.Writer.WriteAsync(line);
                 else Console.WriteLine("Not sent / 未送信");
         });
+        var cache = new ScreenCache();
+        long nextPost = 0;
+        int? epoch = null;
         string? previous = null;
         bool? lastReview = null;
         while (true)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var item = await link.Receive(timeout.Token);
+            var item = cache.Apply(await link.Receive(timeout.Token));
+            if (epoch != item.Epoch)
+            {
+                while (input.Reader.TryRead(out _)) {}
+                epoch = item.Epoch;
+                previous = null;
+                lastReview = null;
+            }
+            bridge?.Observe(item);
             if (remember && item.Approved)
             {
                 store.Remember(new(uri.AbsoluteUri,pin));
@@ -129,8 +143,14 @@ internal static class Remote
                 previous = item.Screen;
                 lastReview = item.Review;
             }
-            foreach (var message in item.Chat) Console.WriteLine("HOST > " + Clean(message));
-            await link.Reply(new(item.Approved && input.Reader.TryRead(out var line) ? line : null),timeout.Token);
+            foreach (var hostLine in item.Chat) Console.WriteLine("HOST > " + Clean(hostLine));
+            string? message = null;
+            if (item.Approved && Environment.TickCount64 >= nextPost)
+            {
+                message = input.Reader.TryRead(out var line) ? line : bridge?.Next();
+                if (message != null) nextPost = Environment.TickCount64 + 1100;
+            }
+            await link.Reply(new(message,item.Revision),timeout.Token);
         }
     }
 }

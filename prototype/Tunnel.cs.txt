@@ -35,8 +35,27 @@ internal sealed class SocketPipe(ClientWebSocket socket) : Stream
     protected override void Dispose(bool disposing) { if (disposing) socket.Dispose(); base.Dispose(disposing); }
 }
 
-internal record Publication(bool Approved, string? Screen, string[] Chat, bool Review = false);
-internal record Response(string? Message);
+internal record Publication(bool Approved, string? Screen, string[] Chat, bool Review = false,
+    long Revision = 0, bool Unchanged = false, int Epoch = 0);
+
+// A missing body normally means private. Only a matching, acknowledged frame may reuse text.
+internal sealed class ScreenCache
+{
+    Publication? last;
+    public Publication Apply(Publication frame)
+    {
+        if (frame.Unchanged)
+        {
+            if (!frame.Approved || frame.Screen != null || last?.Screen == null ||
+                last.Revision != frame.Revision || last.Epoch != frame.Epoch || last.Review != frame.Review)
+                throw new InvalidDataException("Missing screen baseline");
+            frame = frame with { Screen = last.Screen };
+        }
+        if (!frame.Approved) frame = frame with { Screen = null, Chat = [] };
+        return last = frame;
+    }
+}
+internal record Response(string? Message, long? Ack = null);
 internal sealed class Tunnel : IDisposable
 {
     readonly ClientWebSocket socket = new();

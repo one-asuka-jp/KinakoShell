@@ -1,6 +1,8 @@
-# KinakoShell 0.5.0 Preview 5
+# KinakoShell 0.5.0 Preview 6
 
 **[E2EE 試験手順](E2EE.md)**　この開発版は専用 Viewer と Ubuntu Receiver を使う1対1の試作です。以下は従来版の説明です。
+
+[任意の AI 連携と通信量の変更](E2EE.md)　通常起動では API を使用しません。
 
 **表示言語 / Language**　右上の地球アイコンから「自動」「日本語」「English」を選び、アプリを再起動してください。自動では Windows の表示言語が日本語なら日本語、それ以外は英語になります。ZIP の `ja` フォルダーも一緒に展開してください。
 
