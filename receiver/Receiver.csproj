@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>KinakoShell</RootNamespace>
     <TargetFramework>net8.0</TargetFramework>
-    <Version>0.5.0-preview.4</Version>
+    <Version>0.5.0-preview.5</Version>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -14,7 +14,7 @@
     <Compile Include="../LiveReceiver.cs;../E2Relay.cs"/>
     <Compile Include="../ViewerAuth.cs"/>
     <Compile Remove="Program.cs" Condition="'$(TunnelTest)' == 'true'"/>
-    <Compile Include="../E2Publisher.cs;../prototype/Peer.cs.txt;../prototype/Tunnel.cs.txt;../LiveMask.cs;../SessionMatcher.cs;../tests/Tunnel.cs.txt" Condition="'$(TunnelTest)' == 'true'"/>
+    <Compile Include="../E2Publisher.cs;../prototype/Identity.cs.txt;../prototype/Peer.cs.txt;../prototype/Tunnel.cs.txt;../LiveMask.cs;../SessionMatcher.cs;../tests/Tunnel.cs.txt" Condition="'$(TunnelTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(LedgerTest)' == 'true'"/>
     <Compile Include="../PublisherLedger.cs;../tests/Ledger.cs.txt" Condition="'$(LedgerTest)' == 'true'"/>
     <Compile Remove="Program.cs" Condition="'$(ConPtyTest)' == 'true'"/>

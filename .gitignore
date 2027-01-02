@@ -9,3 +9,6 @@ log/
 session.jsonl
 console.txt
 console-masked.txt
+
+*.pk8
+*.trust

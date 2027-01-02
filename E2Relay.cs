@@ -8,15 +8,26 @@ namespace KinakoShell;
 // The relay has no endpoint credentials and never parses the inner protocol.
 internal sealed class E2Relay
 {
-    sealed class Room(Guid id)
+    sealed class Room(Guid id,string route)
     {
         public Guid Id => id;
+        public string Route => route;
         public TaskCompletionSource<WebSocket> Viewer = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
     Room? current;
     public async Task Handle(HttpContext context, bool publisher)
     {
+        var route = context.Request.Headers["X-Kinako-Route"].ToString();
+        // Discovery is only a rendezvous hint. Neither peer trusts it for authentication.
+        if (!publisher && !context.WebSockets.IsWebSocketRequest && context.Request.Method == "GET")
+        {
+            var active = Volatile.Read(ref current);
+            if (active == null || active.Viewer.Task.IsCompleted || route.Length != 64 || route != active.Route)
+            { context.Response.StatusCode = 404; return; }
+            await context.Response.WriteAsync(active.Id.ToString("N"),context.RequestAborted);
+            return;
+        }
         if (!context.WebSockets.IsWebSocketRequest ||
             !Guid.TryParseExact(context.Request.Query["room"], "N", out var id))
         { context.Response.StatusCode = 400; return; }
@@ -31,7 +42,7 @@ internal sealed class E2Relay
             catch (OperationCanceledException) { }
             return;
         }
-        var entry = new Room(id);
+        var entry = new Room(id,route);
         if (Interlocked.CompareExchange(ref current,entry,null) != null) { context.Response.StatusCode = 409; return; }
         try
         {

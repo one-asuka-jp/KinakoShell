@@ -19,6 +19,7 @@ public partial class LiveWindow : Window
             Review.IsEnabled = false;
             Review.Content = Ui.Get("SharingStartsPrivateWhileManagingMasks");
         }
+        Encrypted.Checked += (_,_) => LoadPeers();
         LoadHistory();
         LocalMode.Checked += (_,_) => { Encrypted.IsChecked = false; RefreshHistory(); };
         RemoteMode.Checked += (_,_) => RefreshHistory();
@@ -31,6 +32,66 @@ public partial class LiveWindow : Window
             }), true);
         WriteBox.TextChanged += (_,_) => Secret.Clear();
     }
+    sealed record PeerChoice(string Label,string Hash);
+
+    void LoadPeers()
+    {
+        try
+        {
+            using var ledger = new PublisherLedger();
+            using var key = IdentityStore.Default().Open(true);
+            SelfPin.Text = Tunnel.Fingerprint(key);
+            var choices = new List<PeerChoice> { new(Ui.Get("NewPairing"),"") };
+            foreach (var (hash,entry) in ledger.Snapshot().Where(x => x.Value.Policy == "known").OrderBy(x=>x.Value.Name))
+                choices.Add(new($"{entry.Name} · {hash[..12]}…",hash));
+            SavedPeer.ItemsSource = choices;
+            SavedPeer.SelectedIndex = 0;
+        }
+        catch (Exception e)
+        {
+            SelfPin.Clear();
+            MessageBox.Show(this,Ui.Get("IdentityError")+e.Message);
+        }
+    }
+
+    void ChoosePeer(object sender,System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        var hash = (SavedPeer.SelectedItem as PeerChoice)?.Hash ?? "";
+        PeerPinBox.Text = hash;
+        PeerPinBox.IsReadOnly = RevokePeer.IsEnabled = hash.Length != 0;
+        OneTimePeer.IsChecked = false;
+        OneTimePeer.IsEnabled = hash.Length == 0;
+    }
+
+    void RevokeSaved(object sender,RoutedEventArgs e)
+    {
+        if (SavedPeer.SelectedItem is not PeerChoice peer || peer.Hash.Length != 64 ||
+            MessageBox.Show(this,Ui.Get("PermanentRevocation",peer.Label,peer.Hash),Ui.Get("RevokeKey"),
+                MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            using var ledger = new PublisherLedger();
+            if (ledger.Snapshot().GetValueOrDefault(peer.Hash)?.Policy != "known") throw new InvalidOperationException(Ui.Get("CheckTheKeyStatus"));
+            ledger.Record(new(peer.Hash,"ban"));
+            ledger.Record(new(peer.Hash,"revoke"));
+        }
+        catch (Exception ex) { MessageBox.Show(this,Ui.Get("IdentityError")+ex.Message); }
+        LoadPeers();
+    }
+
+    void RotateKey(object sender,RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this,Ui.Get("RotateWarning"),Ui.Get("RotatePublisher"),MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            using var ledger = new PublisherLedger();
+            using var key = IdentityStore.Default().Open(true,true);
+            SelfPin.Text = Tunnel.Fingerprint(key);
+        }
+        catch (Exception ex) { MessageBox.Show(this,Ui.Get("IdentityError")+ex.Message); }
+    }
+
     private async void DetectHost(object sender, RoutedEventArgs e)
     {
         Detect.IsHitTestVisible = false;
@@ -91,7 +152,7 @@ public partial class LiveWindow : Window
             MessageBox.Show(this, Ui.Get("EnterPortsFromToPortsAnd"));
             return;
         }
-        if (Encrypted.IsChecked == true && (RemoteMode.IsChecked != true ||
+        if (Encrypted.IsChecked == true && (RemoteMode.IsChecked != true || SelfPin.Text.Length != 64 ||
             PeerPinBox.Text.Trim().Length != 64 || !PeerPinBox.Text.Trim().All(Uri.IsHexDigit)))
         {
             MessageBox.Show(this, Ui.Get("PeerPin"));
@@ -201,6 +262,8 @@ public partial class MainWindow
         async Task<bool> Manage(LiveReceiver.Decision decision)
         {
             if (ledger == null || cancel.IsCancellationRequested) return false;
+            if (encrypted != null && dialog.OneTimePeer.IsChecked == true && decision.Fingerprint == pin &&
+                decision.Action is "register" or "registerApprove") decision = decision with { Test = true };
             bool restrict = decision.Action is "ban" or "revoke";
             try
             {
@@ -256,13 +319,16 @@ public partial class MainWindow
                 if (registry.GetValueOrDefault(pin)?.Policy is "banned" or "revoked")
                     throw new UnauthorizedAccessException(Ui.Get("CheckTheKeyStatus"));
                 var room = Guid.NewGuid();
-                using var identity = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                using var identity = IdentityStore.Default().Open(true);
+                if (Tunnel.Fingerprint(identity) != dialog.SelfPin.Text ||
+                    (dialog.SavedPeer.SelectedIndex > 0 && registry.GetValueOrDefault(pin)?.Policy != "known"))
+                    throw new System.Security.Authentication.AuthenticationException();
                 encrypted = new Tunnel(identity, room, true);
                 var note = new System.Windows.Controls.TextBox {
                     Text = $"wss://{host}:{dialog.ReadPort} {room:N} {Tunnel.Fingerprint(identity)}",
                     IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12)
                 };
-                var invite = new Window { Owner = this, Title = Ui.Get("PairInvite"), Width = 670,
+                var invite = new Window { Owner = this, Title = dialog.SavedPeer.SelectedIndex > 0 ? Ui.Get("ReconnectInvite") : Ui.Get("PairInvite"), Width = 670,
                     Height = 150, Content = note, WindowStartupLocation = WindowStartupLocation.CenterOwner };
                 bool waiting = true;
                 invite.Closed += (_,_) => { if (waiting) cancel.Cancel(); };
@@ -428,6 +494,12 @@ public partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        catch (System.Security.Authentication.AuthenticationException) when (encrypted != null || dialog.Encrypted.IsChecked == true)
+        {
+            showNormalEnd = false;
+            Status.Text = Ui.Get("IdentityChanged");
+            MessageBox.Show(this,Status.Text,Ui.Get("SecurePreview"),MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
         catch (Exception ex) when (LiveReceiver.PortBusy(ex))
         {
             showNormalEnd = false;

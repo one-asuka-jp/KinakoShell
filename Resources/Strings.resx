@@ -1314,7 +1314,16 @@ SHA-256  {5}</value>
 <data name="MaskIPv6Hint" xml:space="preserve"><value>Normalize equivalent addresses and distinguish scope IDs. Exclude standalone ::1 and ::.</value></data>
   <data name="MaskFailed" xml:space="preserve"><value>Masking failed. Sending was cancelled.</value></data>
   <data name="SecurePreview" xml:space="preserve"><value>E2EE preview (one viewer, dedicated Viewer required)</value></data>
-  <data name="PeerPin" xml:space="preserve"><value>Enter the 64-digit viewer SHA-256 fingerprint verified through a separate trusted channel.</value></data>
+  <data name="PeerPin" xml:space="preserve"><value>Enter the 64-digit viewer fingerprint verified separately, or select a saved viewer to reconnect.</value></data>
   <data name="PairInvite" xml:space="preserve"><value>Send this invitation directly to the viewer within 2 minutes. Close to cancel.</value></data>
   <data name="PublishAsIs" xml:space="preserve"><value>Publish current view</value></data>
+  <data name="NewPairing" xml:space="preserve"><value>New pairing · enter fingerprint</value></data>
+  <data name="OneTimePeerLabel" xml:space="preserve"><value>Temporary viewer (do not save this registration)</value></data>
+  <data name="RotatePublisher" xml:space="preserve"><value>Rotate publisher key</value></data>
+  <data name="PublisherFingerprint" xml:space="preserve"><value>Publisher fingerprint</value></data>
+  <data name="IdentityError" xml:space="preserve"><value>Cannot access identity or ledger. </value></data>
+  <data name="PermanentRevocation" xml:space="preserve"><value>Permanently revoke the key for {0}? This cannot be undone. {1}</value></data>
+  <data name="RotateWarning" xml:space="preserve"><value>Replace your publisher key? Every viewer must remove the old pin and verify your new fingerprint.</value></data>
+  <data name="ReconnectInvite" xml:space="preserve"><value>Select your saved publisher in Viewer within 2 minutes, or use this invitation</value></data>
+  <data name="IdentityChanged" xml:space="preserve"><value>Identity verification failed. Check for a changed or mismatched key.</value></data>
 </root>

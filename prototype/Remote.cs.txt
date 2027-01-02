@@ -12,19 +12,82 @@ internal static class Remote
     public static async Task Viewer(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        using var identity = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        if (args.Length == 2) identity.ImportFromPem(File.ReadAllText(args[1]));
-        Console.WriteLine("Viewer SHA-256 / 配信者に直接伝える指紋");
-        Console.WriteLine(Tunnel.Fingerprint(identity));
-        Console.WriteLine("Paste trusted publisher invitation / 配信者から直接受け取った招待を入力");
-        var fields = (Console.ReadLine() ?? "").Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries);
-        if (fields.Length != 3 || !Guid.TryParseExact(fields[1],"N",out var room) ||
-            fields[2].Length != 64 || !fields[2].All(Uri.IsHexDigit)) throw new InvalidDataException("Invitation");
-        var uri = new Uri(fields[0]);
-        if (uri.Scheme != "wss" || !uri.Host.EndsWith(".ts.net",StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Tailscale WSS required");
+        bool temporary = args is ["--viewer","--temporary"];
+        if (args.Length > 2) throw new ArgumentException();
+        var store = IdentityStore.Default();
+        using var identity = temporary || args.Length == 2
+            ? ECDsa.Create(ECCurve.NamedCurves.nistP256) : store.Open(false);
+        if (!temporary && args.Length == 2) identity.ImportFromPem(File.ReadAllText(args[1]));
+        var self = Tunnel.Fingerprint(identity);
+        Console.WriteLine(temporary ? "Temporary / 一時鍵" : "Viewer SHA-256 / 初回は配信者に直接伝えてください");
+        Console.WriteLine(self);
+        var known = temporary ? [] : store.List();
+        for (int i=0;i<known.Length;i++)
+            Console.WriteLine($"{i+1}. {Clean(known[i].Endpoint)}  {known[i].Pin}");
+        if (known.Length > 0)
+            Console.WriteLine("Number to reconnect, F1 to forget #1 / 番号で再接続、F＋番号で信頼解除");
+        if (args.Length == 1) Console.WriteLine("R: rotate viewer key / 自分の鍵を再生成");
+        Console.WriteLine("Or paste verified invitation / 初回は配信者から直接受け取った招待を入力");
+        var choice = (Console.ReadLine() ?? "").Trim();
+        if (args.Length == 1 && choice.Equals("R",StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Type ROTATE to replace your key. Re-pairing required. / 再登録が必要です。実行は ROTATE");
+            if (Console.ReadLine() == "ROTATE")
+            {
+                using var replacement = store.Open(false,true);
+                Console.WriteLine("New fingerprint / 新しい指紋: " + Tunnel.Fingerprint(replacement));
+            }
+            return;
+        }
+        if (!temporary && choice.StartsWith("F",StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(choice[1..],out int forget) && forget >= 1 && forget <= known.Length)
+        {
+            var old = known[forget-1];
+            Console.WriteLine($"Forget {Clean(old.Endpoint)} {old.Pin}? Type FORGET / 信頼解除は FORGET");
+            if (Console.ReadLine() == "FORGET") { store.Forget(old); Console.WriteLine("Removed / 解除済み"); }
+            return;
+        }
+        Uri uri;
+        Guid room;
+        string pin;
+        bool remember = false;
+        static Uri Endpoint(string address)
+        {
+            var url = new Uri(address);
+            if (url.Scheme != "wss" || !url.IdnHost.EndsWith(".ts.net",StringComparison.OrdinalIgnoreCase) ||
+                url.UserInfo != "" || url.PathAndQuery != "/" || url.Fragment != "")
+                throw new InvalidDataException("Tailscale WSS required");
+            return url;
+        }
+        if (int.TryParse(choice,out int index) && index > 0 && index <= known.Length)
+        {
+            var saved = known[index-1];
+            uri = Endpoint(saved.Endpoint);
+            pin = saved.Pin;
+            room = await Tunnel.Discover(uri,pin,self,default);
+        }
+        else
+        {
+            var fields = choice.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length != 3 || !Guid.TryParseExact(fields[1],"N",out room) ||
+                fields[2].Length != 64 || !fields[2].All(Uri.IsHexDigit)) throw new InvalidDataException("Invitation");
+            uri = Endpoint(fields[0]);
+            pin = fields[2].ToUpperInvariant();
+            if (!temporary)
+            {
+                var entry = new IdentityStore.Trust(uri.AbsoluteUri,pin);
+                store.Check(entry);
+                if (!known.Contains(entry))
+                {
+                    Console.WriteLine($"Verify independently / 別経路で配信者指紋を確認: {pin}");
+                    Console.WriteLine("Type YES to trust after approval / 確認済みなら YES で承認後に登録");
+                    if (Console.ReadLine() != "YES") return;
+                    remember = true;
+                }
+            }
+        }
         using var link = new Tunnel(identity,room,false);
-        await link.Connect(uri,null,fields[2].ToUpperInvariant(),()=>{},default);
+        await link.Connect(uri,null,pin,()=>{},default);
         Console.WriteLine("TLS 1.3 · waiting for approval / 承認待ち");
         var input = Channel.CreateBounded<string>(4);
         int approved = 0;
@@ -40,6 +103,12 @@ internal static class Remote
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var item = await link.Receive(timeout.Token);
+            if (remember && item.Approved)
+            {
+                store.Remember(new(uri.AbsoluteUri,pin));
+                remember = false;
+                Console.WriteLine("Publisher saved / 配信者を登録しました");
+            }
             if (Interlocked.Exchange(ref approved,item.Approved ? 1 : 0) != (item.Approved ? 1 : 0))
                 Console.WriteLine(item.Approved ? "Approved / 承認済み · Enter to chat" : "Paused / 承認停止");
             if (!item.Approved) while (input.Reader.TryRead(out _)) {}

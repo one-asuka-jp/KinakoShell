@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.IO;
 using System.Net.WebSockets;
 using System.Net.Security;
@@ -40,7 +41,22 @@ internal sealed class Tunnel : IDisposable
 {
     readonly ClientWebSocket socket = new();
     readonly Peer peer;
+    readonly string ownPin;
     readonly Guid room;
+    static string Route(string host,string guest) => Convert.ToHexString(SHA256.HashData(
+        System.Text.Encoding.ASCII.GetBytes($"KinakoShell/route/1/{host}/{guest}")));
+
+    public static async Task<Guid> Discover(Uri endpoint,string host,string guest,CancellationToken ct)
+    {
+        if (endpoint.Scheme != "wss" && !(endpoint.Scheme == "ws" && endpoint.IsLoopback))
+            throw new InvalidOperationException("WSS required");
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false, UseProxy=false })
+            { Timeout=TimeSpan.FromSeconds(8), MaxResponseContentBufferSize=128 };
+        var url = new UriBuilder(endpoint) { Scheme=endpoint.Scheme == "wss" ? "https" : "http", Path="/e2ee" };
+        http.DefaultRequestHeaders.Add("X-Kinako-Route",Route(host,guest));
+        var value = await http.GetStringAsync(url.Uri,ct);
+        return Guid.ParseExact(value,"N");
+    }
     readonly bool publisher;
     SslStream? tls;
     public static string Fingerprint(ECDsa key)
@@ -50,6 +66,7 @@ internal sealed class Tunnel : IDisposable
     }
     public Tunnel(ECDsa identity, Guid id, bool host)
     {
+        ownPin = Fingerprint(identity);
         room = id;
         publisher = host;
         peer = new Peer(identity,id,host);
@@ -59,7 +76,11 @@ internal sealed class Tunnel : IDisposable
         if (endpoint.Scheme != "wss" && !(endpoint.Scheme == "ws" && endpoint.IsLoopback))
             throw new InvalidOperationException("WSS required");
         socket.Options.Proxy = null;
-        if (publisher) socket.Options.SetRequestHeader("Authorization","Bearer "+bearer);
+        if (publisher)
+        {
+            socket.Options.SetRequestHeader("Authorization","Bearer "+bearer);
+            socket.Options.SetRequestHeader("X-Kinako-Route",Route(ownPin,pin));
+        }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
         await socket.ConnectAsync(new Uri(endpoint,$"/e2ee?room={room:N}"),timeout.Token);

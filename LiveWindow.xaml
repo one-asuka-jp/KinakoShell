@@ -28,8 +28,17 @@
   <StackPanel Visibility="{Binding IsChecked, ElementName=RemoteMode, Converter={StaticResource RemoteVisibility}}">
    <CheckBox Name="Encrypted" Content="{loc:Text SecurePreview}" Margin="0,10,0,4"/>
    <StackPanel Visibility="{Binding IsChecked, ElementName=Encrypted, Converter={StaticResource RemoteVisibility}}">
+    <DockPanel Margin="0,4">
+     <Button Name="RevokePeer" DockPanel.Dock="Right" Content="{loc:Text RevokeKey}" IsEnabled="False" Click="RevokeSaved"/>
+     <ComboBox Name="SavedPeer" DisplayMemberPath="Label" SelectionChanged="ChoosePeer" Margin="0,0,6,0"/>
+    </DockPanel>
     <TextBlock Text="{loc:Text PeerPin}" TextWrapping="Wrap"/>
     <TextBox Name="PeerPinBox" Padding="5" FontFamily="Consolas"/>
+    <CheckBox Name="OneTimePeer" Content="{loc:Text OneTimePeerLabel}" Margin="0,6"/>
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Content="{loc:Text RotatePublisher}" Click="RotateKey" Margin="6,0,0,0"/>
+     <TextBox Name="SelfPin" IsReadOnly="True" FontFamily="Consolas" Padding="5" TextWrapping="Wrap" ToolTip="{loc:Text PublisherFingerprint}"/>
+    </DockPanel>
    </StackPanel>
   </StackPanel>
   <DockPanel Margin="0,12,0,0">

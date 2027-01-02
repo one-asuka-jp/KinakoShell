@@ -19,8 +19,29 @@ try
         try { await tcp.ConnectAsync("127.0.0.1",18742,ct); break; }
         catch (SocketException) { await Task.Delay(100,ct); }
     }
-    using var host = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    using var guest = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    var root = Directory.CreateTempSubdirectory();
+    var store = new IdentityStore(root.FullName);
+    string original;
+    using (var first = store.Open(false)) original = Tunnel.Fingerprint(first);
+    using (var next = store.Open(false))
+        if (original != Tunnel.Fingerprint(next)) throw new Exception("Lost identity");
+    using (var rotated = store.Open(false,true))
+        if (original == Tunnel.Fingerprint(rotated)) throw new Exception("Rotation failed");
+    using var host = store.Open(true);
+    using var guest = store.Open(false);
+    var saved = new IdentityStore.Trust("wss://receiver.test.ts.net/",Tunnel.Fingerprint(host));
+    if (saved.Pin == Tunnel.Fingerprint(guest)) throw new Exception("Role isolation");
+    store.Remember(saved);
+    new IdentityStore(root.FullName).Check(saved);
+    var changed = saved with { Pin=original };
+    try { store.Check(changed); throw new Exception("Changed identity accepted"); }
+    catch (System.Security.Authentication.AuthenticationException) {}
+    try { store.Remember(changed); throw new Exception("Overwritten pin"); }
+    catch (IOException) {}
+    if (store.List().Single() != saved) throw new Exception("Changed pin");
+    store.Forget(saved);
+    if (store.List().Length != 0) throw new Exception("Forget");
+    Console.WriteLine("PASS persistent keys, rotation, saved pin mismatch, no overwrite and forget");
     var hash = Tunnel.Fingerprint(guest);
     var room = Guid.NewGuid();
     var write = new Uri("ws://127.0.0.1:18742");
@@ -42,6 +63,9 @@ try
     var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var connecting = from.Connect(write,key,hash,()=>ready.SetResult(),ct);
     await await Task.WhenAny(ready.Task,connecting);
+    try { await Tunnel.Discover(read,original,hash,ct); throw new Exception("Wrong pair"); }
+    catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) {}
+    if (await Tunnel.Discover(read,saved.Pin,hash,ct) != room) throw new Exception("Room discovery");
     await Task.WhenAll(connecting,to.Connect(read,null,Tunnel.Fingerprint(host),()=>{},ct));
     Console.WriteLine("PASS Receiver WSS adapter over loopback WS + mutually authenticated TLS");
     await using var state = new LiveReceiver();
@@ -58,6 +82,17 @@ try
         return await tick;
     }
     await Check("private",false,"discard");
+    await using (var retry = new LiveReceiver())
+    {
+        if (!retry.Start(id,10,new() { [hash] = new("viewer","known") })) throw new Exception();
+        retry.AttachPeer(id,hash);
+        if (retry.Stats().Viewers!.Single().State != "pending") throw new Exception("Automatic approval");
+        retry.Stop(id);
+        retry.Start(id,10,new() { [hash] = new("viewer","revoked") });
+        try { retry.AttachPeer(id,hash); throw new Exception("Revoked key accepted"); }
+        catch (UnauthorizedAccessException) {}
+    }
+    Console.WriteLine("PASS room discovery, fresh approval required and revoked key rejected");
     if (!state.Manage(id,new(hash,"registerApprove","viewer"))) throw new Exception();
     state.PostChat(id,"hello");
     string screen = LiveMask.Filter("API_TOKEN=DEMO_VALUE",[]);

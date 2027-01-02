@@ -8,6 +8,8 @@ using KinakoShell;
 if (args.FirstOrDefault() == "--viewer")
 {
     try { await Remote.Viewer(args); }
+    catch (AuthenticationException) { Console.WriteLine("Identity verification failed. Check fingerprints. / 鍵不一致または認証失敗。指紋を再確認してください。"); Environment.ExitCode = 1; }
+    catch (HttpRequestException) { Console.WriteLine("No matching session. Check receiver version, keys and publisher status. / 該当する共有なし。Receiverの版、鍵変更、配信状態を確認してください。"); Environment.ExitCode = 1; }
     catch (EndOfStreamException) { Console.WriteLine("Disconnected / 切断"); }
     catch (Exception e) { Console.WriteLine("E2EE stopped / 接続終了 " + e.GetType().Name); Environment.ExitCode = 1; }
     return;

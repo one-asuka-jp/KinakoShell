@@ -1,0 +1,111 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace KinakoShell;
+
+// Per-user identity, separate from the short-lived TLS certificate in Peer.
+internal sealed class IdentityStore(string root)
+{
+    public static IdentityStore Default() => new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.Create), "KinakoShell", "Identity"));
+
+    const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    void EnsureDirectory()
+    {
+        if (!Path.IsPathFullyQualified(root)) throw new IOException("Identity storage unavailable");
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(root);
+        else
+        {
+            Directory.CreateDirectory(root,Private | UnixFileMode.UserExecute);
+            if ((File.GetUnixFileMode(root) & ~(Private | UnixFileMode.UserExecute)) != 0 ||
+                new DirectoryInfo(root).LinkTarget != null) throw new IOException("Identity directory must be private (0700)");
+        }
+    }
+
+    void Save(string file,byte[] data,bool replace)
+    {
+        string tmp = Path.Combine(root,Guid.NewGuid().ToString("N"));
+        var opts = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) opts.UnixCreateMode = Private;
+        try
+        {
+            using (var stream = new FileStream(tmp,opts)) { stream.Write(data); stream.Flush(true); }
+            File.Move(tmp,file,replace);
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    public ECDsa Open(bool publisher,bool rotate = false)
+    {
+        EnsureDirectory();
+        string role = publisher ? "publisher" : "viewer";
+        using var guard = File.Open(Path.Combine(root,role+".lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        if (OperatingSystem.IsWindows())
+        {
+            string name = "KinakoShell-"+role+"-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)));
+            var options = new CngKeyCreationParameters {
+                ExportPolicy = CngExportPolicies.None, KeyUsage = CngKeyUsages.Signing,
+                KeyCreationOptions = rotate ? CngKeyCreationOptions.OverwriteExistingKey : CngKeyCreationOptions.None
+            };
+            using var key = !rotate && CngKey.Exists(name) ? CngKey.Open(name) :
+                CngKey.Create(CngAlgorithm.ECDsaP256,name,options);
+            return new ECDsaCng(key);
+        }
+        var path = Path.Combine(root,role+".pk8");
+        var identity = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        try
+        {
+            if (!rotate && File.Exists(path))
+            {
+                if (new FileInfo(path).LinkTarget != null || (File.GetUnixFileMode(path) & ~Private) != 0)
+                    throw new IOException("Private key permissions must be 0600");
+                byte[] bytes = File.ReadAllBytes(path);
+                try
+                {
+                    identity.ImportPkcs8PrivateKey(bytes,out int length);
+                    if (length != bytes.Length || identity.KeySize != 256) throw new InvalidDataException();
+                }
+                finally { CryptographicOperations.ZeroMemory(bytes); }
+            }
+            else
+            {
+                byte[] bytes = identity.ExportPkcs8PrivateKey();
+                try { Save(path,bytes,rotate); }
+                finally { CryptographicOperations.ZeroMemory(bytes); }
+            }
+            return identity;
+        }
+        catch { identity.Dispose(); throw; }
+    }
+
+    internal record Trust(string Endpoint,string Pin);
+    string TrustFile(string endpoint) => Path.Combine(root, Convert.ToHexString(
+        SHA256.HashData(Encoding.UTF8.GetBytes(endpoint)))+".trust");
+
+    public Trust[] List()
+    {
+        EnsureDirectory();
+        return Directory.GetFiles(root,"*.trust").Select(path => {
+            var entry = JsonSerializer.Deserialize<Trust>(File.ReadAllBytes(path)) ?? throw new InvalidDataException();
+            if (TrustFile(entry.Endpoint) != path || entry.Pin.Length != 64 || !entry.Pin.All(Uri.IsHexDigit))
+                throw new InvalidDataException();
+            return entry;
+        }).OrderBy(x=>x.Endpoint).ToArray();
+    }
+
+    public void Remember(Trust entry)
+    {
+        EnsureDirectory();
+        Save(TrustFile(entry.Endpoint),JsonSerializer.SerializeToUtf8Bytes(entry),false);
+    }
+    public void Forget(Trust entry) => File.Delete(TrustFile(entry.Endpoint));
+
+    public void Check(Trust entry)
+    {
+        if (List().SingleOrDefault(x => x.Endpoint == entry.Endpoint) is { } known && known != entry)
+            throw new System.Security.Authentication.AuthenticationException("Publisher key changed");
+    }
+}

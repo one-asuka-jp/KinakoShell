@@ -1314,7 +1314,16 @@ SHA-256  {5}</value>
 <data name="MaskIPv6Hint" xml:space="preserve"><value>省略表記を統一し、スコープ ID を区別します。単独の ::1 と :: は除外します。</value></data>
   <data name="MaskFailed" xml:space="preserve"><value>マスク処理に失敗しました。送信を中止しました。</value></data>
   <data name="SecurePreview" xml:space="preserve"><value>E2EE 試作版（1対1・専用 Viewer 必須）</value></data>
-  <data name="PeerPin" xml:space="preserve"><value>別の信頼できる経路で確認した閲覧者の SHA-256 指紋（64桁）を入力してください。</value></data>
+  <data name="PeerPin" xml:space="preserve"><value>初回は別経路で確認した閲覧者の指紋（64桁）を入力。再接続時は登録先を選択してください。</value></data>
   <data name="PairInvite" xml:space="preserve"><value>E2EE 招待を閲覧者に直接渡してください（2分以内・閉じると中止）</value></data>
   <data name="PublishAsIs" xml:space="preserve"><value>いまの表示で公開</value></data>
+  <data name="NewPairing" xml:space="preserve"><value>初回接続・指紋を入力</value></data>
+  <data name="OneTimePeerLabel" xml:space="preserve"><value>一時接続（この閲覧者を次回用に登録しない）</value></data>
+  <data name="RotatePublisher" xml:space="preserve"><value>配信者鍵を再生成</value></data>
+  <data name="PublisherFingerprint" xml:space="preserve"><value>配信者の指紋</value></data>
+  <data name="IdentityError" xml:space="preserve"><value>鍵または台帳を確認できません。</value></data>
+  <data name="PermanentRevocation" xml:space="preserve"><value>{0} の鍵を永久に失効します。元に戻せません。続けますか？ {1}</value></data>
+  <data name="RotateWarning" xml:space="preserve"><value>配信者の本人確認鍵を置き換えます。全閲覧者で旧指紋の登録解除と再確認が必要です。続けますか？</value></data>
+  <data name="ReconnectInvite" xml:space="preserve"><value>登録済み Viewer で番号を選択（2分以内・初回は下の招待を使用）</value></data>
+  <data name="IdentityChanged" xml:space="preserve"><value>本人確認に失敗しました。鍵の変更または不一致を確認してください。</value></data>
 </root>
